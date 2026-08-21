@@ -1,0 +1,16 @@
+{
+  "name": "where-the-hell-is-sid",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Live position tracker for the LPG tanker Yukon, and therefore for Sid.",
+  "scripts": {
+    "coastline": "node scripts/build-coastline.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "npx wrangler pages dev public"
+  },
+  "devDependencies": {
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

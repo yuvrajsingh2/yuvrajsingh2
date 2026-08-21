@@ -1,0 +1,1141 @@
+<title>Where The Hell Is Sid</title>
+<meta name="description" content="Live position of the LPG tanker YUKON, and therefore of Sid.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+
+<style>
+/* ============================================================
+   WHERE THE HELL IS SID
+   Palette derived from marine ECDIS display modes: the console
+   runs NIGHT by default and switches to a paper-chart DAY mode.
+   ============================================================ */
+
+/* NIGHT — the default. Bridge at 0300, everything dimmed to
+   preserve night vision, sodium-amber radar, chart-cyan data. */
+:root {
+  --ground:   #05090C;
+  --panel:    #0A1219;
+  --panel-2:  #0D1922;
+  --bezel:    #1B2C38;
+  --rule:     #16242E;
+  --ink:      #D6E4EA;
+  --ink-dim:  #8AA3B0;
+  --muted:    #56707D;
+  --accent:   #FFA12B;   /* sodium amber: radar, headline, ship */
+  --accent-2: #4FC3D9;   /* chart cyan: secondary data */
+  --alert:    #FF5544;
+  --ok:       #46D39A;
+  --sea:      #071119;
+  --sea-2:    #0A1A24;
+  --land:     #14242E;
+  --coast:    #2C4756;
+  --grid:     rgba(79,195,217,.10);
+  --glow:     0 0 24px rgba(255,161,43,.28);
+  --stripe:   repeating-linear-gradient(-45deg, #FFA12B 0 10px, transparent 10px 20px);
+  --shadow:   0 1px 0 rgba(255,255,255,.04) inset, 0 18px 40px -24px #000;
+  color-scheme: dark;
+}
+
+/* DAY — paper chart. Buff land, cool white water, rust ink.
+   Applies when the OS says light and the viewer hasn't forced night. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --ground:   #E4EBEF;
+    --panel:    #F6F9FA;
+    --panel-2:  #EDF3F5;
+    --bezel:    #C3D2D9;
+    --rule:     #D2DFE4;
+    --ink:      #10222C;
+    --ink-dim:  #3E5B68;
+    --muted:    #6C848F;
+    --accent:   #B5510A;
+    --accent-2: #14697F;
+    --alert:    #C0271A;
+    --ok:       #1B7A52;
+    --sea:      #DCE9EF;
+    --sea-2:    #CFE1E9;
+    --land:     #EFE3C4;
+    --coast:    #A98F55;
+    --grid:     rgba(20,105,127,.16);
+    --glow:     0 0 0 rgba(0,0,0,0);
+    --shadow:   0 1px 0 rgba(255,255,255,.7) inset, 0 10px 24px -18px #3E5B68;
+    color-scheme: light;
+  }
+}
+/* explicit toggle wins in both directions */
+:root[data-theme="light"] {
+  --ground:   #E4EBEF;
+  --panel:    #F6F9FA;
+  --panel-2:  #EDF3F5;
+  --bezel:    #C3D2D9;
+  --rule:     #D2DFE4;
+  --ink:      #10222C;
+  --ink-dim:  #3E5B68;
+  --muted:    #6C848F;
+  --accent:   #B5510A;
+  --accent-2: #14697F;
+  --alert:    #C0271A;
+  --ok:       #1B7A52;
+  --sea:      #DCE9EF;
+  --sea-2:    #CFE1E9;
+  --land:     #EFE3C4;
+  --coast:    #A98F55;
+  --grid:     rgba(20,105,127,.16);
+  --glow:     0 0 0 rgba(0,0,0,0);
+  --shadow:   0 1px 0 rgba(255,255,255,.7) inset, 0 10px 24px -18px #3E5B68;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { overflow-x: clip; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* faint horizon gradient so the page isn't a flat slab */
+body::before {
+  content: "";
+  position: fixed; inset: 0;
+  background: radial-gradient(120% 70% at 50% -10%, var(--sea-2) 0%, transparent 60%);
+  pointer-events: none; z-index: 0;
+}
+
+.shell { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 0 16px 64px; }
+
+/* ---------- shared type roles ---------- */
+.display {
+  font-family: "Big Shoulders Display", "Arial Narrow", "Oswald", sans-serif;
+  font-weight: 900; line-height: .86; letter-spacing: .005em;
+  text-transform: uppercase; text-wrap: balance;
+}
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.label {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--muted);
+}
+
+/* ---------- status rail ---------- */
+.rail {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  padding: 9px 16px;
+  background: color-mix(in srgb, var(--ground) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--rule);
+}
+.rail-id { display: flex; align-items: baseline; gap: 9px; }
+.rail-id b { font-family: "Big Shoulders Display", "Arial Narrow", sans-serif; font-weight: 900; font-size: 21px; letter-spacing: .06em; color: var(--ink); }
+.rail-spacer { flex: 1 1 auto; }
+.rail-item { display: flex; align-items: center; gap: 7px; }
+
+.led { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 18%, transparent); }
+.led.live  { background: var(--ok);     box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); animation: pulse 2.4s ease-in-out infinite; }
+.led.dr    { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); animation: pulse 2.4s ease-in-out infinite; }
+.led.bad   { background: var(--alert);  box-shadow: 0 0 0 3px color-mix(in srgb, var(--alert) 20%, transparent); }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+
+.btn {
+  font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ink-dim); background: var(--panel-2);
+  border: 1px solid var(--bezel); padding: 6px 11px; cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.btn:hover { color: var(--accent); border-color: var(--accent); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn[aria-pressed="true"] { color: var(--ground); background: var(--accent); border-color: var(--accent); }
+
+/* ---------- the answer ---------- */
+.answer { padding: 52px 0 34px; border-bottom: 1px solid var(--rule); }
+.answer h1 {
+  margin: 0 0 6px;
+  font-family: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  font-weight: 500; font-size: clamp(30px, 6.5vw, 62px);
+  line-height: .9; letter-spacing: .01em; text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.answer .verdict {
+  display: block;
+  font-family: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  font-weight: 900;
+  font-size: clamp(54px, 15.5vw, 172px);
+  line-height: .82; letter-spacing: -.005em; text-transform: uppercase;
+  color: var(--accent); text-shadow: var(--glow);
+}
+.answer .sub { margin: 16px 0 0; max-width: 62ch; color: var(--ink-dim); font-size: 16px; }
+.answer .sub strong { color: var(--ink); font-weight: 600; }
+
+.coords { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 22px; }
+.coord .label { display: block; margin-bottom: 3px; }
+.coord .v { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 500; color: var(--ink); }
+
+/* ---------- panels ---------- */
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; margin-top: 22px; }
+.panel {
+  grid-column: span 12;
+  background: var(--panel);
+  border: 1px solid var(--bezel);
+  box-shadow: var(--shadow);
+  padding: 15px 16px 17px;
+  display: flex; flex-direction: column; gap: 10px;
+  min-width: 0;
+}
+.panel > .label { display: flex; align-items: center; gap: 8px; }
+.panel > .label::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--rule); }
+.panel-big { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; font-size: clamp(26px, 4.6vw, 40px); font-weight: 500; line-height: 1; color: var(--ink); }
+.panel-note { font-size: 13.5px; color: var(--ink-dim); margin: 0; }
+.unit { font-size: .48em; color: var(--muted); letter-spacing: .06em; margin-left: 4px; }
+
+@media (min-width: 700px) {
+  .c3 { grid-column: span 4; } .c4 { grid-column: span 6; }
+  .c6 { grid-column: span 6; } .c8 { grid-column: span 12; } .c12 { grid-column: span 12; }
+}
+@media (min-width: 1000px) {
+  .c3 { grid-column: span 3; } .c4 { grid-column: span 4; }
+  .c6 { grid-column: span 6; } .c8 { grid-column: span 8; } .c12 { grid-column: span 12; }
+}
+
+/* ---------- chart ---------- */
+.chart-wrap { position: relative; grid-column: span 12; border: 1px solid var(--bezel); background: var(--sea); box-shadow: var(--shadow); overflow: hidden; }
+#chart { display: block; width: 100%; height: clamp(340px, 56vh, 560px); cursor: grab; touch-action: none; }
+#chart.dragging { cursor: grabbing; }
+.hud { position: absolute; pointer-events: none; font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); background: color-mix(in srgb, var(--sea) 78%, transparent); border: 1px solid var(--rule); padding: 5px 9px; }
+.hud-tl { top: 10px; left: 10px; }
+.hud-tr { top: 10px; right: 10px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.hud-bl { bottom: 10px; left: 10px; }
+.chart-ctl { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.chart-ctl .btn { padding: 5px 9px; background: color-mix(in srgb, var(--sea) 80%, transparent); }
+
+/* ---------- rows / meters ---------- */
+.rows { display: flex; flex-direction: column; gap: 0; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 7px 0; border-top: 1px solid var(--rule); }
+.row:first-child { border-top: 0; }
+.row dt { color: var(--muted); font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; margin: 0; }
+.row dd { margin: 0; font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--ink); text-align: right; }
+
+.meter { height: 8px; background: var(--panel-2); border: 1px solid var(--rule); position: relative; overflow: hidden; }
+.meter i { position: absolute; inset: 0 auto 0 0; background: var(--accent); display: block; }
+.meter.cy i { background: var(--accent-2); }
+
+.tag { display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; padding: 3px 8px; border: 1px solid currentColor; }
+.tag.ok { color: var(--ok); } .tag.warn { color: var(--accent); } .tag.bad { color: var(--alert); } .tag.cy { color: var(--accent-2); }
+
+/* ---------- watch clock ---------- */
+.watchbar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.watchbar span { height: 26px; background: var(--panel-2); border: 1px solid var(--rule); display: grid; place-items: center; font-family: "IBM Plex Mono", monospace; font-size: 9.5px; color: var(--muted); letter-spacing: .04em; }
+.watchbar span.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel-2)); border-color: var(--accent); color: var(--ink); }
+.watchbar span.now { outline: 2px solid var(--accent-2); outline-offset: -2px; color: var(--ink); }
+
+/* ---------- dossier ---------- */
+.dossier { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 10px; }
+figure.slot { margin: 0; }
+.slot .frame { aspect-ratio: 3/4; border: 1px solid var(--bezel); background: var(--panel-2) var(--stripe); background-blend-mode: soft-light; display: grid; place-items: center; overflow: hidden; position: relative; }
+.slot .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.slot .frame .ph { font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: .1em; color: var(--muted); text-align: center; padding: 8px; background: var(--panel); border: 1px solid var(--rule); }
+.slot figcaption { font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); margin-top: 6px; }
+
+/* ---------- log ---------- */
+.log { grid-column: span 12; border: 1px solid var(--bezel); background: var(--panel); box-shadow: var(--shadow); }
+.log ol { list-style: none; margin: 0; padding: 0; max-height: 208px; overflow-y: auto; }
+.log li { display: flex; gap: 12px; padding: 6px 16px; border-top: 1px solid var(--rule); font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--ink-dim); }
+.log li:first-child { border-top: 0; }
+.log li time { color: var(--muted); flex: none; }
+.log li b { color: var(--accent-2); font-weight: 500; flex: none; width: 62px; }
+.log li.hi b { color: var(--accent); }
+
+/* ---------- boot ---------- */
+#boot { position: fixed; inset: 0; z-index: 90; background: var(--ground); display: grid; place-content: center; padding: 24px; font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--ok); letter-spacing: .06em; }
+#boot p { margin: 0 0 3px; }
+#boot.done { display: none; }
+
+/* ---------- footer ---------- */
+footer { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+footer a { color: var(--ink-dim); }
+.stamp { font-family: "Big Shoulders Display", "Arial Narrow", sans-serif; font-weight: 900; font-size: 15px; letter-spacing: .12em; color: var(--alert); border: 2px solid var(--alert); padding: 2px 9px; transform: rotate(-1.6deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
+</style>
+
+<div id="boot" aria-hidden="true"></div>
+
+<header class="rail">
+  <span class="rail-id"><b>YUKON</b> <span class="label">IMO 9852145 &middot; MMSI 636019496 &middot; D5UU3</span></span>
+  <span class="rail-spacer"></span>
+  <span class="rail-item"><i class="led" id="led"></i><span class="label" id="mode">CONNECTING</span></span>
+  <span class="rail-item"><span class="label">UTC</span><span class="mono" id="utc" style="font-size:13px">--:--:--</span></span>
+  <button class="btn" id="theme" type="button" aria-pressed="false">Day mode</button>
+</header>
+
+<main class="shell">
+
+  <section class="answer">
+    <h1>Where the hell is Sid?</h1>
+    <strong class="verdict" id="verdict">Locating&hellip;</strong>
+    <p class="sub" id="blurb">Interrogating the North Atlantic.</p>
+    <div class="coords">
+      <div class="coord"><span class="label">Latitude</span><span class="v" id="lat">--</span></div>
+      <div class="coord"><span class="label">Longitude</span><span class="v" id="lon">--</span></div>
+      <div class="coord"><span class="label">Speed</span><span class="v" id="sog">--</span></div>
+      <div class="coord"><span class="label">Course</span><span class="v" id="cog">--</span></div>
+      <div class="coord"><span class="label">Last AIS fix</span><span class="v" id="age">--</span></div>
+    </div>
+  </section>
+
+  <div class="grid">
+
+    <div class="chart-wrap">
+      <canvas id="chart" role="img" aria-label="World chart showing the current position of the tanker Yukon"></canvas>
+      <div class="hud hud-tl" id="hud-pos">--</div>
+      <div class="hud hud-tr" id="hud-mode">DR</div>
+      <div class="hud hud-bl" id="hud-scale">--</div>
+      <div class="chart-ctl">
+        <button class="btn" id="zin"  type="button" aria-label="Zoom in">+</button>
+        <button class="btn" id="zout" type="button" aria-label="Zoom out">&minus;</button>
+        <button class="btn" id="zship" type="button">Centre on Sid</button>
+      </div>
+    </div>
+
+    <!-- ship's time + watch -->
+    <section class="panel c4">
+      <h2 class="label">Sid's time &amp; watch</h2>
+      <div class="panel-big" id="shiptime">--:--</div>
+      <p class="panel-note" id="watchnote">Working out whether it is rude to call.</p>
+      <div class="watchbar" id="watchbar" aria-hidden="true"></div>
+      <p class="panel-note" style="font-size:12px">
+        Ship's clocks run on <span class="mono" id="zone">UTC</span> — nautical time zones step
+        one hour per 15&deg; of longitude, so his day is quietly a different length from yours.
+      </p>
+    </section>
+
+    <!-- can I text him -->
+    <section class="panel c4">
+      <h2 class="label">Can I text him?</h2>
+      <div class="panel-big" id="reach">&mdash;</div>
+      <p class="panel-note" id="reachnote">Checking whether anything out there can hear him.</p>
+      <div class="meter" id="reachmeter"><i style="width:0%"></i></div>
+      <p class="panel-note" style="font-size:12px">
+        Coastal AIS receivers reach roughly 40&ndash;60&nbsp;nm. A fresh position fix means shore
+        is close, which usually means bars. Silence means open ocean, not disaster.
+      </p>
+    </section>
+
+    <!-- distance from you -->
+    <section class="panel c4">
+      <h2 class="label">Distance from you</h2>
+      <div class="panel-big" id="dist">&mdash;<span class="unit">NM</span></div>
+      <p class="panel-note" id="distnote">Great-circle distance from your home port.</p>
+      <dl class="rows" id="eta"></dl>
+      <button class="btn" id="geo" type="button">Use my location</button>
+    </section>
+
+    <!-- telemetry -->
+    <section class="panel c6">
+      <h2 class="label">Bridge telemetry</h2>
+      <dl class="rows" id="telemetry"></dl>
+    </section>
+
+    <!-- sea state -->
+    <section class="panel c6">
+      <h2 class="label">Sea state at his position</h2>
+      <div class="panel-big" id="seastate">&mdash;</div>
+      <p class="panel-note" id="seanote">Waiting on the met feed.</p>
+      <dl class="rows" id="met"></dl>
+    </section>
+
+    <!-- voyage -->
+    <section class="panel c8">
+      <h2 class="label">Contract &amp; voyage</h2>
+      <div class="panel-big" id="daysleft">&mdash;<span class="unit">days to go</span></div>
+      <div class="meter cy" id="contract"><i style="width:0%"></i></div>
+      <p class="panel-note" id="contractnote"></p>
+      <dl class="rows" id="voyage"></dl>
+    </section>
+
+    <!-- ship -->
+    <section class="panel c4">
+      <h2 class="label">The boat itself</h2>
+      <dl class="rows" id="vessel"></dl>
+      <p class="panel-note" style="font-size:12px">Never call it a boat.</p>
+    </section>
+
+    <!-- dossier -->
+    <section class="panel c12">
+      <h2 class="label">Crew dossier &mdash; Sid</h2>
+      <div class="dossier" id="dossier"></div>
+    </section>
+
+    <!-- log -->
+    <section class="log">
+      <h2 class="label" style="padding:13px 16px 11px;display:flex;align-items:center;gap:8px">Ship's log
+        <button class="btn" id="horn" type="button" style="margin-left:auto">Sound the horn</button>
+      </h2>
+      <ol id="logbook"></ol>
+    </section>
+
+  </div>
+
+  <footer>
+    <span class="stamp">Not for navigation</span>
+    <span id="source">Positions via AIS. Sid is not consulted before publication.</span>
+    <span style="margin-left:auto"><a href="https://github.com/yuvrajsingh2">yuvrajsingh.cc</a></span>
+  </footer>
+</main>
+
+<script>
+/* ============================================================
+   CONFIG — everything you'd want to change lives here.
+   ============================================================ */
+const CONFIG = {
+  mate: "Sid",
+
+  vessel: {
+    name: "YUKON", imo: "9852145", mmsi: "636019496", callsign: "D5UU3",
+    type: "LPG tanker — MGC, fully refrigerated",
+    flag: "Liberia", built: 2020, builder: "Hyundai Mipo, Ulsan",
+    loa: 179.87, beam: 28.4, draught: 10.4, gt: 25167, dwt: 28627,
+    manager: "Eastern Pacific Shipping, Singapore"
+  },
+
+  // Where you are. Overridden by "Use my location" and remembered locally.
+  home: { name: "Mumbai", lat: 18.922, lon: 72.834 },
+
+  // Sid's watch. [4, 16] means the 4–8: 0400–0800 and 1600–2000, ship's time.
+  watch: [4, 16],
+
+  // Contract dates — swap these for his real sign-on / sign-off.
+  contract: { start: "2026-05-02", end: "2026-11-02" },
+
+  // Drop files in public/photos/ and list them here.
+  // { src: "photos/sid-bridge.jpg", caption: "On the bridge, pretending to work" }
+  photos: [],
+
+  // Last known state, used until /api/position answers with something live.
+  seed: {
+    lat: 63.48, lon: 5.21, sog: 13.2, cog: 41, heading: 39,
+    navStatus: 0, destination: "GLOMFJORD", draught: 8.6
+  }
+};
+
+/* ============================================================
+   Coastline: Natural Earth 1:110m, pre-projected to Web Mercator
+   in a 4096-unit world square by scripts/build-coastline.mjs.
+   ============================================================ */
+const COAST = {"land110m":"M1370.2 3638.8l-3.4 34.4l-3.3 32l-23.8 -9.9l-25.4 4.3l-14.3 -23.7l0 -2.7l-6.2 -20.1l25.6 2.7l24.5 6.6l8.5 -27.4l6 -22.7l11.8 26.5zM236.5 3604l-21.8 8.6l-14.9 -21.8l-6.7 -21.3l-0.4 -3.5l-7.4 -16l6.9 -21.1l21.2 8.8l11.3 18l8.7 20.8l3.1 27.5zM1534.3 3519.2l14 24.1l4.9 35.5l1.3 26.4l0.5 32.6l-17.6 21.1l-18.5 17.4l-21.4 16.6l-23.9 14.1l-26.9 -4.3l-15 -23.7l2 -28.1l24.3 -18.2l9.8 -21.3l7.1 -26.6l5.2 -22.2l6.9 -20.5l7.4 -22.9l5.7 0l17 -11.7l17.2 11.7zM668.9 3306.9l14.7 6.3l13.6 -7.1l-6.5 14.3l-10.7 10.5l-15.8 -3.3l-11.4 -14.4l2.5 -13.3l13.6 7zM619.4 3306.1l17.4 15.9l-6.7 -1.6l-14.7 -4l-15.6 -11.1l8.3 -8.5l11.3 9.3zM921.8 3246.8l12.5 5.1l12.5 -4.3l6.6 21.1l-8.9 -2.9l-13.8 1.4l-14 -1.4l-15.4 2.2l-11.6 -7.4l-6 -15.2l7.1 -6.4l14.5 5l16.5 2.8zM1269.2 3211.9l1.3 15.9l-2 14.1l-3.1 13.7l-13.4 5.1l-12.7 7.4l-14.9 -0.7l5.6 -14.7l-13.4 5.1l-12.7 5.1l-8.7 -11l-0.7 -15l12.5 -14l7.8 -4.2l13.2 1.4l3.3 -17.8l0.7 -12.6l-0.3 -26.6l6.5 -15.2l10.5 -4.9l6 11.8l2.7 12.1l4.9 14.9l3.7 14.5l3.2 15.6zM0 4052.9l0.7 1.1l10 -68.3l20.5 35.8l1.3 -4.2l3.2 -9.6l3.9 -11.8l3.3 -9.9l1.7 -4.9l1.6 0.2l1.2 1.9l16.5 48l14.4 -48l2.6 -6.3l33.4 -19.1l10.9 25.4l5.3 13.5l17.2 38.7l32.3 31.5l25.6 29.1l43.9 0l32.8 0l48.3 0l27.4 0l30.1 0l31.7 -1.4l2.4 -59.2l-44.8 -4.7l-36.8 -27.5l-9.6 -43.2l-30.5 -22.9l2 -45l4.3 -38.6l4.2 -33l-2.2 -34.7l-19 -22.2l-8.6 -27.5l-17.7 -23.5l27.7 4.4l26.3 -11.6l16.5 24.8l20.2 -21.8l18.7 -26.7l9.2 -23l-4 -27.3l-14.7 -17.6l-16.8 -18.4l-23.3 -3.6l-20.5 -8.4l-22.1 -5.9l-7.4 -21.9l-14.7 -18l-8.9 -19.6l-3.5 -59.6l5.5 5l10.3 16l18.7 -5.1l18.1 -7l9.3 22.3l18.1 -5.1l15.1 -11.2l14.3 -13.9l12.9 -16.5l17.1 -4.8l-0.4 -17.9l-4 -17.4l3.3 -16.1l14.7 -7.8l6.7 14.9l17.4 -8.8l13.2 -11.4l16.2 -0.9l15.4 -4.3l15.4 -10.2l12.2 -9.3l13.8 -9.1l9 2.5l7.8 3.3l16.9 -5.8l15.2 7.4l15.6 -0.7l14.9 -5.8l15.3 4l17 4.2l15.8 -1.7l16.5 0.9l16.9 0.8l15.6 -1.7l11.6 -12.4l13.8 -6.4l14.3 8.9l13.6 -7.3l12.3 -14.5l7.3 12.9l4 14.7l7.4 14.2l11.8 -12.6l13.6 16l15.4 5.2l13.1 12l16.1 -2.6l14.5 -7.7l17.1 1.7l15.4 6l15.6 7.9l6 -19l-7.4 -14.4l-5.5 -15l-14.7 -3.2l-6.5 -15.3l-2.5 -15l-4 -28.9l8.7 5.2l15 2.3l14.7 -2.3l13.4 6.1l11.5 11.5l4.9 14l15.4 2.4l14.7 -5.5l15.6 -7.8l14 -4.7l11.6 9.3l15.2 -3.1l9.8 -29.6l9.2 17.3l13.1 6.9l14.3 -3.9l9.3 15.6l14.9 1.5l13.8 4.7l13.6 8.8l9 -15l4.4 -14l11.4 15.5l15.6 -3.9l11.6 8.6l7.8 13.6l15.1 -4l11.8 -8.8l11.6 -10.2l13.8 -5.4l16.1 -4.6l14.5 -5.4l11.1 -8.3l6.7 -12l2.6 -16.1l-1.3 -15.1l-3.5 -13.9l-4 -13.8l-3.6 -13.4l-2.9 -12l-0.7 -12.9l1.1 -12.8l5.4 -11.9l4.4 -12.9l1.8 -12.1l-2.2 -13l-1.3 -11.7l5.5 -13.2l6.3 -8.4l7.3 -10.6l7.8 -8.8l9.2 -8.1l4.4 -11.8l6.2 -7.4l7.2 -6.8l10.9 -1.6l7.1 -8.3l8.1 -5l9.3 -3.1l8.3 -6.6l6.4 -8l8.9 -3l6.7 6.5l-4.2 8.5l-11.6 7.7l-4.9 5.6l-8.5 -4.1l-9.3 2.6l-7.8 6.2l-8.3 6.8l-5.6 7.9l-1.5 10.6l0.7 10.3l5.3 9.3l-7.8 6.7l-10.7 2.2l-6.2 9.6l-6.7 9.1l-7.1 12.8l-1.8 11.2l4 12.6l6 9.7l9.4 7.4l8.7 10l4.6 12.7l2.5 12.2l3.3 13.2l5.4 11.4l3.3 12.9l1.6 33.1l3.3 13.9l0.9 14.9l3.6 15.2l-1.6 21.1l-6.2 16.9l-6.7 14l-15.1 5.8l-5.2 15.3l-6.9 14.7l-17.2 16.9l-15.1 7.2l-14.3 10.1l-15.4 10.3l-9.1 19.9l-18.3 1.9l-20 -1.9l-18.1 3.8l-19.1 0l3.5 19.8l17.4 9l12.7 14.3l7.2 18.9l-12.7 17.2l-19.6 -5.4l-16.3 14.2l-0.7 23.7l-0.5 23.4l13.4 20.4l2.5 23.7l14.5 24.6l24 10.6l20.5 19l16.3 22.4l20.7 23.4l28.3 11.8l27.9 21.4l19.4 23.8l21.2 28l11.1 41.6l5.6 34.9l13.8 -33.2l18.7 -26.3l19.8 -27.1l23.6 -21.1l20.3 -22.1l28.3 -1.6l27.9 10.9l22.9 19.2l7.4 -34.7l15.8 -22.6l28.8 -1.5l22.5 -16.1l21.4 -15.8l23.6 -9.8l25.2 -12.3l17.6 -17.5l-8.1 -23.5l-4.8 -22.7l0 -23.1l-22.1 2.4l-23.4 9.7l-22.3 0l-3.1 -22.8l1.6 -43.3l5.1 -12l16.2 -12.8l19.2 -12.7l13.8 -15.5l13.8 -15.1l10.3 -19.6l15.6 -8.6l15.4 -6.7l7.7 -3.8l17.7 -1.9l16.7 -6.5l14 -9.2l13.8 -10.9l12.5 -10.8l15.8 -14l10.1 -14.6l10.7 -12.6l3.3 -16.5l-12 -9.7l4 -16.6l7.6 -12.4l11.8 -7.7l12.4 -9.1l11.6 -11.9l8.9 -14.6l5.6 -17l8.3 -9.9l13.5 2.1l5.6 12l13.6 1.4l0.5 -13.4l5.8 -13.7l12.2 3.4l2.9 13.2l13.6 2l14.7 -6.3l14.3 -4.1l12.9 2l4.9 14.7l12.5 -11.8l11.6 -6.3l12.9 -4.8l12.7 -4.8l11.6 -8.1l12.7 -5.3l9.8 -7.4l6.9 -11.7l8.5 8.5l11.8 -4.6l8.2 15.8l6.5 12.2l12.9 -6.8l5.1 -13.4l11.6 -9.1l15 1.9l4.4 12.6l9.4 -12.6l12.2 -3.8l13.4 -1.3l12 0.6l12.7 3.9l12.3 1.9l5.3 11.3l7.4 10l12.5 -6l13.3 -1.4l12.9 0l12.7 -0.6l11.4 -4.7l12.1 -4l10 -9.1l10.7 -5.8l11.6 -3.3l8.7 -8.9l6.2 -17.5l6.5 -10.4l11.8 4.9l4.4 11.1l9.8 7.5l11.9 -2.5l8 11.4l8.4 8.3l11.6 -7.7l4 -13.9l10.3 -5.6l11.8 -10.4l11.2 -4.3l13.3 -6.1l8.9 -6.5l9.4 -7.2l8.9 -6.4l10.7 3.5l10.2 -10.5l7.4 -8.1l10.7 0.6l9.4 -6.9l2.2 -10.1l9.6 -7.8l9.3 -5.5l11.4 -4.4l10.5 -2.2l10 1.7l10.7 2.7l9.1 7.7l1.2 12.3l10 9.6l6.9 8l13.6 3.5l7.5 8.2l9.4 8.3l10.9 1.8l9.2 -6l9.8 -12.3l10.7 6.4l11.1 3.6l10.7 3.5l11.2 2.4l11.3 0l9.4 32.2l-0.5 8.1l-1.3 14.6l-10.9 8.4l-8.9 12.4l1.5 13.4l12.7 -0.7l-1.6 13.7l-5.7 13.1l-5.4 14.9l8.7 11.5l13.1 3.7l13.2 -6.5l6.3 -14.4l3.7 -13.4l6.3 -11l7.1 -10.2l2.9 -12.1l6 -16.3l7.1 -3.3l13 -1.3l11.3 -3.8l11.6 -5.2l5.6 -12.5l3.3 -11.8l7.8 -11.5l11.2 -7.9l9.6 -5.9l6.2 -10l6.4 -5.2l8.3 -4.6l11.4 2.8l10.2 -2.8l11.2 -3.5l12.4 1.7l8.3 -8l5.8 -19l4.2 7.8l5.4 13.5l9.6 5.7l10.9 2.3l10.9 -3.4l11.6 2.3l10.7 0.6l7.1 -2.9l9.6 1.7l8.7 6.3l10.2 -4l12.3 0l10.4 -4l11.9 4l7.6 -9.7l5.7 -9.6l7.9 -7.9l14.2 -20.7l7.3 3.8l8.7 7.6l7.6 9.9l14.5 17.4l11.1 0.6l10.5 0l12.3 -3.4l12.2 -4l9.4 -7.8l7.8 -8.3l12.7 -1.1l8.5 -6l8.9 5.5l5.8 8.8l8 8.9l12.5 -1.1l7.8 7.4l13.6 7.4l14.2 2.9l11.8 -2.3l9 -9.2l7.5 -9l10.3 -2.2l10.3 3.9l11.8 2.8l10.6 -4.5l10.3 0l10 2.8l10.5 2.9l10.2 -5.1l12.3 -4.5l11.6 -1.1l12.9 0l10.5 -2.8l10.3 -2.2l3.1 -13.7l0.4 -11.3l7.1 7.5l2 12.5l3.8 11.7l4.7 9.5l9.6 5.1l12.9 -1.7l15 -0.6l10.2 -1.7l14.9 0l10.7 -0.5l15 1.1l12.7 2.3l8 9.1l-2.2 11.1l7.3 8.8l12.2 7.1l12.7 7.9l14.8 5.4l15.4 4.9l11.5 5l12.9 0.6l7.4 -10.5l10.1 8.6l8.6 10l10.1 7.5l13.8 3.2l13.1 3.8l5.6 12.9l12.9 7.9l8.7 12l12.7 5.4l13.2 -0.7l12.2 2l13.6 -0.7l13.6 2.8l12.7 4.7l11.8 8.3l11.8 7l8 10.5l-1.3 14.4l-6 13.1l-5.1 17.2l-4 13.8l-5.4 16.4l-14.9 6.4l-6.7 14.6l-14.7 9l-5.2 16.8l-7.7 16.3l-8.3 14.1l-4.7 18.9l-2.8 17.5l-1.2 21.9l0.3 18.7l6.4 20.3l2.5 19.8l5.3 19.2l21.2 7.7l4.5 24.7l-20.6 9.3l-17.3 12.8l-21.7 2.3l-9.5 35.4l-2.1 30.7l-4.8 25.4l-6.1 26.4l15.2 24.4l5.8 31.7l9.8 29.9l13.8 28.1l15.8 27.6l17.2 28.7l26 30l5.9 49.8l32.7 23.3l2.2 8.4l8.5 33.8l31.4 -29.3l26.1 36.2l19.6 29zM1277.1 2777.9l14.8 11.7l16 4.9l-5.2 9.9l-10.8 1l-5.7 -7l-3.8 8.1l-9.8 6.2l-12.3 -2.3l-8.3 -6l-11.9 -2.9l-14.3 -11l-11.6 -10.5l-15.7 -21.3l9.4 3.9l16 12.8l15.1 6.9l5.8 -8.8l3.7 -13.1l10.5 -7.7l8.1 2.2l4.4 8.7l5.6 14.3zM1381.8 2726.6l9.1 8.1l-3.4 6.5l-15.3 5.5l-5.1 -6.5l-9.7 8.4l-5.7 -8.4l13.6 -10.9l9.7 4.6l6.8 -7.3zM2847.6 2701.7l-17.4 1.2l-0.3 -9.3l1.7 -7.2l0.7 -3.5l7.4 5.4l10.7 2.2l0.4 3.3l-3.2 7.9zM3702.3 2557.2l11 5.2l6.2 -2.1l8.9 -2.9l6.8 1l0.8 18.1l-3.9 5.2l-1.2 12.5l-4 -4.2l-7.9 10.9l-2.3 -0.9l-7 -0.5l-7 -13.3l-1.6 -10.2l-6.5 -13.2l0.3 -7l7.4 1.4zM4016.6 2559.1l2.6 6.2l8.1 -6.1l3.2 6.4l0 6.4l-4.2 7.1l-7.4 11.4l-5.8 6.2l4.2 7.6l-8.8 0.2l-9.7 6l-3.1 10.4l-6.4 16.4l-9 7.3l-5.7 4.8l-10.5 -0.4l-7.3 -5.4l-12.4 -1.2l-1.9 -6l6.1 -12l14.3 -15.8l7.4 -3l8.1 -6l9.8 -8.2l6.8 -8l5.1 -11.5l4.3 -3.8l1.7 -8.5l8 -6.9l2.5 6.4zM4034.7 2489.8l8.3 14.9l0.2 -9.7l5.1 3.9l1.7 10.8l9.2 4.6l7.7 1.2l6.4 -5.5l5.8 1.7l-2.7 12.8l-3.5 8.5l-8.7 -0.3l-3 4.5l1 6.4l-1.6 2.7l-4.3 8.1l-5.7 10.3l-8.7 6l-2 -3.9l-4.8 -2.2l6.6 -12.4l-3.7 -8.2l-12.3 -5.9l0.3 -5.4l8.3 -5.1l1.9 -11.1l-0.5 -9.3l-4.7 -9.6l0.4 -2.5l-5.5 -5.8l-8.9 -12.4l-4.8 -9.8l4.3 -1.1l6.1 7.7l8.9 3.6l3.2 12.5zM3949.4 2306.7l-4.3 2.9l-6.2 -3.3l-8.2 -5.5l-7.3 -6.5l-7.5 -8.6l-1.6 -4.1l4.9 0.2l6.4 4.1l5 4.1l3.6 3.4l9.3 7.6l5.9 5.7zM4077.5 2248.4l3.9 3.4l-1.9 6.3l-7 1.6l-6.3 -1.5l-1.1 -5.2l4.4 -4.1l5.2 1.4l2.8 -1.9zM0 2239l-7.2 3l-7.3 2.5l-1.5 -4.5l5.7 -2.4l3.6 -0.7l6.7 -3.7l2.3 -0.5l-1.4 5.7l-0.9 0.6zM3957.7 2238l-3.8 1.6l-3.8 -5.2l0.4 -3.2l7.2 6.8zM3949.3 2219.9l1.9 9.5l-3.1 -1.5l-2.4 0.6l-1.6 -3.2l-0.2 -9l5.4 3.6zM2617.5 2203.7l1.9 14.1l2.9 5.5l-1.1 5.7l-2 3.5l-3.9 -7l-2.1 3.5l2.1 8.8l-1 5l-3.1 2.8l-0.8 10.1l-4.4 14l-5.6 16.6l-7.1 23.2l-4.3 17.2l-5.1 14.5l-9.3 3l-9.9 5.3l-6.6 -3.2l-9 -4.5l-3.2 -6.6l-0.7 -11.1l-4 -9.8l-1.1 -8.9l2.1 -8.8l5.2 -2.1l0.1 -4.1l5.4 -9.2l1 -7.7l-2.6 -5.7l-2.2 -7.6l-0.9 -11l4 -6.7l1.5 -7.5l5.7 -0.4l6.3 -2.5l4.2 -2.1l5 -0.1l6.5 -6.8l9.4 -7.2l3.4 -5.9l-1.6 -5l4.9 1.4l6.2 -8.2l0.3 -7l3.7 -5.2l4 5l3 5l2.8 7.7zM3681.4 2206.1l4.1 9.2l7.3 -4.4l3.8 5l5.4 4.6l-1.1 5.2l2.4 10.1l1.7 6l2.9 1.4l3.1 10.2l-1.1 6.2l3.7 8.1l12.3 6.3l8.1 5.8l7.6 5.3l-1.5 2.9l6.5 7.7l4.4 13.2l4.5 -2.7l4.7 5.3l2.8 -1.9l1.9 13.1l8.1 7.7l5.3 4.7l8.9 10.2l3.2 10.1l0.2 7.3l-0.7 7.9l5.4 10.9l-0.7 11.4l-2 6.1l-3 11.7l0.2 7.6l-2.2 9.5l-5.1 12.3l-8.4 6.6l-4.1 10.6l-3.9 6.8l-3.3 11.9l-4.4 7l-2.9 10.5l-1.4 9.8l0.5 4.5l-6.5 5l-12.7 0.5l-10.5 5.9l-5.2 5.7l-6.9 6.2l-9.4 -6.4l-7 -2.6l1.8 -7.5l-6.3 2.7l-9.9 10.5l-9.9 -3.9l-6.4 -2.3l-6.5 -1.1l-11.1 -4.2l-7.3 -8.8l-2.1 -10.9l-2.6 -7.1l-5.7 -5.7l-10.9 -1.7l3.7 -6.8l-2.7 -10.2l-5.6 9.5l-10.1 2.6l6 -7.7l1.7 -7.9l4.4 -6.7l-0.9 -10.1l-9.3 11.6l-7.1 4.7l-4.3 11l-8.9 -5.7l0.3 -7.3l-7.1 -9.9l-6 -5.1l2.1 -3.2l-14.6 -8.1l-7.9 -0.4l-11 -6.5l-20.4 1.3l-14.7 4.7l-13 4.5l-10.8 -0.9l-12.1 7l-9.8 3.1l-2.2 7.1l-4.2 5.6l-9.7 0.3l-7.1 1.2l-10.1 -2.5l-8.2 1.5l-7.8 0.6l-6.7 7.4l-3.4 -0.6l-5.7 3.9l-5.4 4.4l-8.3 -0.6l-7.7 0l-12.1 -8.8l-6.1 -2.6l0.3 -7.9l5.6 -1.8l2 -3.1l-0.4 -4.9l1.4 -9.4l-1.3 -7.9l-6 -13.5l-1.9 -7.5l0.5 -7.5l-4.5 -8.4l-0.3 -3.9l-5.1 -5.1l-1.4 -10.1l-6.5 -10.1l-1.6 -5.4l5 5.5l-3.8 -11.8l5.6 3.7l3.4 4.9l-0.2 -6.5l-5.6 -9.9l-1.1 -3.9l-2.6 -3.8l1.2 -7.2l2.3 -3.1l1.6 -6.1l-1.2 -7.3l4.7 -8.8l0.8 9.4l4.8 -8.5l9.3 -4.1l5.5 -5.2l8.7 -4.5l5.2 -0.9l3.1 1.5l9 -4.5l6.9 -1.4l1.7 -2.6l3 -1.1l6.3 0.2l12 -3.5l6.1 -5.4l3 -6.4l6.6 -6.1l0.6 -4.8l0.3 -6.4l7.9 -10.1l4.8 10.2l4.9 -2.4l-4.1 -5.6l3.6 -5.7l5 2.5l1.4 -9l6.2 -5.8l2.7 -4.6l5.8 -2l0.1 -3.3l5 1.4l0.2 -3l5 -1.7l5.5 -1.5l8.4 5.3l6.4 7l7.1 0.1l7.2 1.1l-2.4 -6.5l5.4 -9.4l5.2 -3l-1.8 -2.9l4.9 -6.7l6.9 -4.1l5.8 1.4l9.6 -2.2l-0.2 -6l-8.3 -3.8l6 -1.7l7.6 2.9l6 4.8l9.6 2.9l3.2 -1.2l7.1 3.6l6.6 -3.3l4.3 1l2.7 -2.2l5.2 5.7l-3 6.3l-4.3 4.7l-4 0.4l1.3 4.7l-3.3 5.8l-4 5.8l0.8 3.3l9 6.5l8.8 3.8l5.9 4.1l8.2 7l3.2 0l5.9 3.1l1.8 3.7l10.8 4l7.5 -4.1l2.3 -6.4l2.3 -5.2l1.4 -6.5l3.5 -9.4l-1.6 -5.7l0.8 -3.4l-1.3 -6.7l1.5 -8.9l2.2 -2.3l-1.8 -3.9l2.7 -6.2l2.2 -6.4l0.3 -3.3l4.2 -4.3l3.2 5.6l0.8 7.3l2.9 1.4l0.4 4.9l4.1 6l0.9 6.6l-0.4 4.2zM3892.5 2167.9l3.2 4l-7.9 -0.1l-4.3 -7.1l6.8 2.8l2.2 0.4zM3421.5 2165.1l-4.8 0.2l-15.1 -8.1l10.6 -2.2l6 3.5l4 3.5l-0.7 3.1zM3878.1 2160.9l-4.4 0.3l-7 -1.2l-2.3 -1.8l0.7 -4.6l7.5 1.8l3.7 2.5l1.8 3zM3887.6 2157.7l-1.8 2.2l-8.4 -10l-2.3 -6.9l3.8 0l4.1 9.2l4.6 5.5zM3463.8 2164l-9.7 2.5l-1.4 -1.4l1 -3.9l4.9 -7l11.3 -4.6l1.3 -2.7l9.8 -2.6l7.9 -0.4l3.6 -1.4l4.3 1.4l-4.2 3.1l-11.8 5l-9.6 3.4l-7.4 8.6zM3389.4 2140.4l4.1 3.1l7.1 -0.9l2.8 4.8l-13.1 2.4l-8 1.5l-6.1 -0.1l3.9 -6.6l6.3 -0.1l3 -4.1zM3446.4 2140.4l-1.7 6.4l-17.1 3.3l-15.1 -1.5l0 -4.2l9 -2.4l7.1 3.5l7.6 -0.9l10.2 -4.2zM3867 2143.2l0.5 2.3l-8.9 -4.9l-6.2 -4.1l-4.3 -3.8l1.7 -1.2l5.2 2.8l9.4 5.3l2.6 3.6zM3840.4 2131.8l-2.2 0.7l-5 -2.6l-4.7 -4.7l0.6 -2l6.8 4.9l4.5 3.7zM3283.9 2125.3l21.8 1.1l2.5 -4.7l21.1 5.5l4.1 7.5l17.1 2.1l14 6.8l-13 4.4l-12.5 -4.7l-10.3 0.3l-11.8 -0.8l-10.7 -2.1l-13.1 -4.4l-8.4 -1.1l-4.8 1.4l-20.7 -4.7l-1.9 -4.9l-10.5 -0.9l7.8 -10.9l13.8 0.7l9.2 4.5l4.7 0.8l1.6 4.1zM3580.9 2118.8l-5.9 7.8l-1.1 -8.6l2 -4.1l2.4 -3.9l2.6 3.4l0 5.4zM3821.6 2125.8l-3.2 1.1l-4.9 -4.4l-5 -7.2l-2.5 -8.7l1.6 -1.1l1.2 3.3l3.5 2.6l5.5 7.3l5.4 3.9l-1.6 3.2zM3777.2 2110.4l-5.9 1l-1.8 3.2l-6.3 2.8l-5.8 2.6l-6 0l-9.4 -3.3l-6.5 -3.2l1 -3.5l10.2 1.6l6.2 -0.9l1.7 -5.4l1.7 -0.3l1.1 6l6.5 -0.8l3.1 -3.9l6.4 -4.1l-1.2 -6.7l6.8 -0.2l2.3 1.8l-0.2 6.3l-3.9 7zM3495.8 2087.4l-4.3 3.8l-7.8 -2.1l-2.2 -4.9l11.5 -0.6l2.8 3.8zM3532.5 2083.2l4.1 8.7l-9.6 -4.7l-9.5 -0.9l-6.4 0.7l-7.9 -0.4l2.7 -6.2l14.1 -0.5l12.5 3.3zM3790.4 2099.3l-3.6 3l-2.1 -6.7l-2.7 -4.5l-5.1 -3.7l-6.5 -4.8l-8.2 -3.4l3.2 -2.8l6.1 3.2l3.9 2.6l4.8 2.7l4.5 4.8l4.3 3.6l1.4 6zM3574.2 2061.1l3.2 18.4l11.8 6.8l9.5 -12.1l13.1 -6.8l10.1 0l9.7 3.9l8.5 4.1l12.2 2.2l19.7 7.9l21 6.5l7.9 5.8l6.3 5.7l1.8 6.8l18.9 7.1l2.8 6l-10.5 1.3l2.5 7.6l10.2 7.5l7.4 12.2l6.5 -0.4l-0.5 5.2l8.8 1.9l-3.4 2.2l12.1 4.9l-1.3 3.3l-7.5 0.8l-2.8 -3l-9.8 -1.3l-11.5 -1.7l-8.8 -7.4l-6.5 -6.3l-5.9 -10.1l-14.8 -5l-9.7 3.2l-6.9 3.8l1.4 8.5l-8.9 4l-6.4 -1.9l-11.8 -0.5l-10.1 -9.5l-11.5 -2.3l-2.8 3.3l-14.5 0.3l4.9 -9.3l7.1 -3.2l-2.9 -12.4l-5.5 -9.6l-22 -9.7l-9.4 -1l-17.1 -10.5l-3.4 5.5l-4.3 1l-2.6 -4.1l-0.1 -5l-8.6 -5.6l12.2 -4.1l8.1 0.2l-0.9 -3l-16.7 0l-4.5 -6.8l-10.2 -2.1l-4.8 -5.6l15.4 -2.8l5.8 -3.7l18.2 4.7l1.8 4.2zM3473 2031.8l-9.2 11.3l-8.5 2.2l-11 -2.2l-18.9 0.6l-10 1.6l-1.6 8.6l10.2 10.1l6.1 -5.1l21.2 -3.9l-0.9 5.2l-4.9 -1.6l-5 6.7l-10 4.4l10.7 14.6l-2 3.9l10.2 13.2l-0.1 7.5l-6 3.3l-4.5 -4l5.5 -9.4l-11.2 4.5l-2.8 -3.2l1.4 -4.4l-8.1 -6.7l0.8 -11.1l-7.6 3.5l1 13.3l0.4 16.3l-7.2 1.7l-4.9 -3.4l3.3 -10.5l-1.8 -11l-4.8 -0.1l-3.5 -7.8l4.7 -7.5l1.7 -9l5.6 -17.2l2.4 -4.6l9.7 -8.5l8.9 3.4l14.4 1.5l13 -0.4l11.3 -8.3l2 2.5zM3512.2 2035.1l-0.6 10l-5.9 -1.2l-1.7 7l4.7 6l-3.2 1.3l-4.6 -7.2l-3.4 -14.5l2.3 -9.1l3.8 -4.1l0.8 6.2l6.7 1l1.1 4.6zM3252 2114.7l-12.6 0.2l-9.6 -9.5l-14.6 -9.3l-4.9 -6.9l-8.6 -9.3l-5.6 -8.6l-8.7 -15.9l-10 -9.5l-3.3 -9.8l-4.3 -8.9l-10.2 -7.1l-5.9 -9.8l-8.6 -6.3l-11.9 -12.6l-1 -5.8l7.3 0.4l17.6 2.2l10.1 11.2l8.8 7.7l6.3 4.8l10.8 12.2l11.6 0.2l9.5 7.8l6.6 9.5l8.6 5.2l-4.5 9.3l6.5 3.9l4.1 0.3l1.9 8l4 6.3l8.4 1l5.5 7.2l-2.9 14.2l-0.4 17.7zM3389.1 2027.2l12.8 10.5l-13.5 1.4l-3.8 7.7l0.5 10.3l-10.9 7.8l-0.3 11.4l-4.4 17.4l-1.7 -4.1l-12.9 5.2l-4.5 -7l-8.1 -0.7l-5.7 -3.6l-13.5 4.1l-4.2 -5.5l-7.4 0.6l-9.4 -1.3l-1.8 -15.3l-5.6 -3.1l-5.5 -9.8l-1.6 -9.9l1.4 -10.6l6.7 -7.5l8.4 3.9l8.7 -2.2l2.3 -9.6l4.9 -2.2l13.6 -2.4l8.2 -9l5.6 -7.3l4.5 -4.2l9.7 -6.3l8.7 -7.9l5.8 -9l4.6 0l5.8 5.8l0.6 5l7.5 3.1l9.4 3.5l-0.8 4.5l-7.6 0.5l2 5.6l-8.4 3.9l-6.4 10.3l8.3 10.8l-2 5.2zM3485.9 1951.9l1.1 7.6l0.7 6.5l-3.9 10.5l-4.1 -11.7l-5.4 5.8l3.7 8.4l-3.2 5.4l-13.4 -6.6l-3.2 -8.3l3.4 -5.5l-7.2 -5.4l-3.6 4.8l-5.3 -0.5l-8.4 6.4l-1.9 -3.3l4.5 -9.7l7.1 -3.3l6.2 -4.3l4 5.2l8.7 -3.1l1.8 -5.2l8.1 -0.3l-0.7 -8.9l9.2 5.5l1 5.8l0.8 4.2zM2972.1 1977.4l-9.9 2.6l-5.4 -9.1l-2 -16.5l5.1 -18.7l7.9 6.4l5.3 8.1l5.5 12l-1.8 11.9l-4.7 3.3zM1354.7 1932.4l-9.5 1.2l-2.1 -1l3.4 -3.2l-0.3 -4.6l6.6 -1.5l2.3 0.4l-0.4 8.7zM3458.7 1930.4l-4.1 3.8l-3.6 7.3l-3.6 3.4l-7 -8l2.4 -3l2.8 -3.3l1.3 -7.2l6.2 -0.7l-1.8 7.8l8.4 -11.1l-1 11zM3396.3 1941.5l-15.1 11l5.6 -8.1l8.2 -7.1l6.8 -8l6 -11.5l2 9.4l-7.5 6.4l-6 7.9zM3434.8 1911.7l6.8 3.6l7.2 0l-0.2 4.8l-5.3 5l-7.2 3.4l-0.4 -5.3l0.8 -5.9l-1.7 -5.6zM3475.9 1908.6l3.2 12.9l-8.7 -3l0.2 3.9l2.8 7.1l-5.4 2.6l-0.5 -8.2l-3.4 -0.6l-1.8 -7l6.7 1l-0.2 -4.5l-6.9 -8.8l10.9 0.2l3.1 4.4zM3430.7 1898l-3 10.1l-4.9 -5.9l-5.8 -8.9l9.7 0.5l4 4.2zM3428.4 1833.7l7 3.4l3.5 -3.1l1 3.1l-1.8 4.9l3.8 8.6l-2.9 9.8l-6.8 4l-1.7 9.5l2.5 9.4l6 1.2l5.1 -1.3l14.2 6.5l-1.1 6.3l3.7 2.8l-1.2 5.4l-8.8 -5.7l-4.2 -6.2l-3 4.3l-7.2 -7l-10.4 1.7l-5.6 -2.5l0.6 -4.9l3.5 -3l-3.4 -2.7l-1.5 4.3l-5.6 -6.8l-1.6 -5.1l-0.5 -11.4l4.6 3.9l1.2 -18.6l3.7 -10.8l6.9 0zM1301.7 1837l-2.9 3l-8.5 0l-6.7 0.4l-0.7 -5.1l1.7 -1.8l9.3 0.1l5.8 1l2 2.4zM1173 1841.3l-3.4 2l-6.4 -1.9l-6.5 -4.4l1.4 -2.7l4.7 -0.8l2.6 0.4l7.7 1.1l6 2.8l1.9 3.3l-8 0.2zM1222.2 1817.2l9.9 1.9l1.4 -2l8.9 0l6.7 3.1l3 -0.3l2.1 4.3l6.2 -0.2l-0.4 3.6l5.1 0.4l5.6 4.4l-4.2 4.9l-5.5 -2.6l-5.2 0.5l-3.7 -0.6l-2.1 2.2l-4.3 0.7l-1.8 -2.9l-3.7 1.8l-4.6 8.1l-2.9 -1.9l-0.6 -3.4l-7.5 -2l-5.4 0.8l-6.9 -0.9l-5.4 2.3l-6.1 -3.8l1 -3.8l10.5 1.6l8.6 1l4.1 -2.7l-5.2 -5.2l0.1 -4.6l-7.2 -1.9l2.6 -3.3l6.9 0.5zM3303.4 1831.6l-9.8 5.8l-9.4 -3.7l-0.3 -10.4l5.6 -5.4l12.5 -3.5l6.5 0.3l2.5 4.7l-5 5.3l-2.6 6.9zM278.3 1826.7l-1.7 2.1l-2.8 -1.8l0.3 -3.3l-1.9 -4.4l0.6 -1.4l2 -2l-0.8 -2.3l0.6 -1.2l0.9 0.3l4.4 2l2 1.1l1.8 1.6l2.9 4.2l-0.2 0.7l-4.5 2.6l-3.6 1.8zM272.2 1807.9l-3.9 0.8l-1.9 -2.5l-1.3 -1l-0.1 -0.8l1.1 -1l4 1.1l3 1.9l-0.9 1.5zM264.4 1801.4l-0.3 1.3l-6.1 -0.4l0.8 -1.5l5.6 0.6zM254.2 1799.6l-0.6 0.7l-0.8 -0.2l-3.9 -0.4l-1.5 -2.7l-0.4 -0.5l3 -1.7l1 0.7l3.2 4.1zM235 1791.5l-1.4 1.2l-3.8 -2.2l0.6 -0.9l1.8 -1.2l2.6 0.3l0.2 2.8zM1141.4 1781.9l4.5 4.5l10.7 -1.4l4 2.9l9.6 7.6l7.1 5.5l3.8 -0.2l6.8 2.5l-0.9 3.5l8.4 0.5l8.6 4.9l-1.3 2.9l-7.6 1.5l-7.7 0.6l-7.8 -0.9l-16.3 1.1l7.6 -6.7l-4.6 -3.2l-7.3 -0.8l-4 -3.5l-2.7 -7l-6.4 0.5l-10.6 -3.3l-3.4 -2.6l-14.8 -1.9l-4 -2.3l4.3 -3.1l-11.2 -0.7l-8.2 6.4l-4.7 0.2l-1.6 3l-5.7 1.3l-4.8 -1.1l6 -3.8l2.4 -4.5l5.2 -2.7l5.8 -2.4l8.6 -1.2l2.8 -1.3l9.8 0.8l9 0.2l10.6 4.2zM1165.8 1769.6l-2.8 0.6l-2.8 -7.2l-4.3 -3.6l2.5 -8l3.4 0.5l4 10.4l0 7.3zM3426.7 1781.6l-4.9 10.1l-5.9 -10.4l-1.4 -9.2l6.7 -12.3l9.2 -9.4l5.2 3.7l-2.1 7.6l-6.8 19.9zM1162.6 1734.1l-12.4 2l-0.8 -4.7l5.3 -1l7.6 0.4l0.3 3.3zM1171.9 1734l-1.9 9l-2.1 -1.6l0.1 -6.7l-5.1 -5l0 -1.4l9 5.7zM3579.9 1634.2l1.4 4.7l-6.4 8.2l-4.6 -4.3l-5.9 3.1l-3 8l-7.4 -3.9l0.1 -6.4l6.3 -8.2l6.5 1.6l4.6 -5.8l8.4 3zM2441.4 1613.1l-7.7 5.9l0.9 2.6l0.3 1.1l-11.7 5.7l-5.6 -1.8l-2.6 -5.6l5.4 -0.5l0.8 -0.1l1.6 -3.4l8.2 0.2l10.4 -4.1zM2317.7 1612.6l6.2 4.7l8.8 -0.8l8.5 1l-0.3 2.4l6.2 -1.7l-1.4 4.2l-16.4 1.1l0.1 -2.3l-13.9 -2.7l2.2 -5.9zM2224.6 1576.6l-4.1 11.4l1.7 4.4l-2.4 7.3l-8.7 -5.4l-5.8 -1.5l-15.8 -7.3l1.5 -7.4l13.3 1.3l11.7 -1.5l8.6 -1.3zM2152.8 1532.5l6.8 10.7l-1.6 19.6l-5.2 -0.9l-4.6 4.9l-4.3 -3.9l-0.4 -17.9l-2.7 -8.6l6.3 0.8l5.7 -4.7zM3652 1592.3l-4.3 11.3l2 7.1l-5.9 9.8l-14.6 6.5l-20 0.9l-16.2 15.7l-7.6 -5.3l-0.5 -10.3l-19.8 3l-13.5 6.5l-13.3 0.3l11.6 10l-7.6 22.9l-7.4 5.6l-5.5 -5.2l2.8 -12l-7.2 -4l-4.6 -9.3l10.8 -4.2l5.9 -8.6l11.5 -7.1l8.3 -9.5l22.6 -4.2l12.2 2.9l11.9 -25.2l7.6 6.8l16.7 -14.3l6.5 -5.6l7.1 -17.8l-1.9 -16.7l4.8 -9.6l12.1 -2.7l6.2 20.8l-0.4 11.9l-10.5 14.7l0.2 14.9zM2156.8 1518.2l-3.8 11.7l-5.2 -3l-2.6 -10.3l2.3 -5.8l7.3 -5.9l2 13.3zM3685.4 1486.6l8 3.4l8 -6.7l2.6 17.7l-16.9 4.3l-10 15.3l-17.9 -10.5l-6.2 16.7l-12.6 0.3l-1.6 -15.3l5.7 -11.9l12.1 -0.9l3.3 -21.9l3.4 -12.6l13.3 16.8l8.8 5.3zM1323.6 1448.2l8.3 2.2l10.5 -0.5l-5.6 6.8l-4.2 1l-14.4 -6.9l-2.8 -5.6l4.3 -5.1l3.9 8.1zM1344.8 1404.8l-5.6 0.4l-14.7 -5.5l-10.6 -8.3l4 -1.5l14.9 4.4l11.6 7.3l0.4 3.2zM642.8 1415.1l-5.8 2.4l-18.7 -7.8l-3.4 -6.2l-10.2 -6.1l-2 -5l-11.7 -3.2l-4.4 -9.7l1 -4.1l11.9 3.9l7 2.7l10.7 1.9l3.8 6.1l5.7 8.4l11.3 7.2l4.8 9.5zM1409.3 1376.9l-7.5 15.5l7.4 -5.9l7.7 3.8l-4.1 6.1l10.2 4.8l5.2 -4.3l11.4 5.4l-3.6 12.7l8 -2.9l1.5 9.1l3.5 10.5l-4.8 14.7l-5.1 0.6l-7.5 -3.1l2.4 -13.7l-3.1 -2.2l-13.2 14.6l-6.8 -0.6l8 -7.8l-10.9 -4.1l-12.2 1l-22.1 -0.6l-1.8 -5l7.1 -6l-4.9 -4.6l9.5 -10.4l11.8 -28.2l7 -10.3l9.9 -6.3l5.3 0.8l-2.2 5l-6.1 11.4zM538.1 1314.4l10.9 -1.6l-3.4 21.8l9.9 15l-4.6 0l-6.8 -8.5l-4.2 -8.7l-5.8 -5.9l-2.1 -8.5l0.7 -6.1l5.4 2.5zM3682.4 1375.8l11.5 31.3l-16.9 -5.8l-7 24.9l11.1 17.2l-0.3 11.5l-8.7 -9.9l-7.4 12.7l-2.1 -13.8l1.3 -16.3l-1.3 -18.5l2.6 -13.2l0.5 -23.8l-6.7 -17.9l1 -25.7l10.5 -8.7l-4.5 -9l5.1 -2.8l3 12.9l3.9 18.3l-0.3 18.2l4.7 18.4zM1970.8 1348.2l-20.2 10.9l-16.1 -2.8l9.2 -19.5l-5.9 -19.4l15.4 -15.2l8.6 -9.3l9.6 -0.8l12.2 12.2l-6.1 13.4l1.9 13.7l-8.6 16.8zM2192.4 1283.4l-6.8 16.1l-12 -11.2l-1.6 -8.4l16.8 -6.7l3.6 10.2zM307.1 1252.4l-11.3 8l-5.8 -5.4l-1.8 -9.8l10.3 -7.6l6.1 -3.3l7.6 1.5l4.8 6.6l-9.9 10zM2013.8 1219.9l-12.1 23.3l11.5 -2.9l12.5 0.1l-3 17.2l-10.2 18.4l11.8 1.3l11 25.7l7.8 3.1l7 22l3.2 7.5l13.8 3.6l-1.3 11.9l-5.9 5.4l4.6 9.5l-10.3 9.5l-15.1 -0.2l-19.4 4.9l-5.3 -3.5l-7.5 8.4l-10.6 -2l-8 6.7l-6 -3.5l16.6 -18.9l10.2 -3.9l-17.8 -3l-3.2 -7.4l11.9 -5.7l-6.3 -10.1l2.2 -12.4l16.9 1.7l1.7 -11.2l-7.8 -12.2l-13.8 -3.5l-2.7 -5.4l4.1 -8.9l-3.7 -5.5l-6.2 9.4l-0.6 -19.4l-5.8 -10.6l4.2 -21.7l8.8 -17.6l9.1 1.7l13.7 -1.8zM164.1 1191.5l-7 3.5l-7.5 -4.2l-6.9 -6.2l11.3 -3.9l9 2.1l1.1 8.7zM1146.1 1138.7l-4.4 12.7l-5 -2.1l-3 -7.2l0.5 -1.6l4.4 -7.4l4.6 0.6l2.9 5zM1116.2 1125.1l-13.3 13.5l-8.1 -0.5l-2.5 -6.6l8.5 -11.5l15.6 0.3l-0.2 4.8zM94.1 1098l7 4.9l7.1 -2.6l9.2 6.7l11.3 3.4l-0.9 2.7l-8.7 5.3l-8.6 -5.4l-4.4 -4.6l-10 1.5l-2.7 -2.3l0.7 -9.6zM1079.1 1048l2.1 12l5.8 -4.1l6.6 7.1l12.5 9.2l13 8.3l1 12.4l8.4 -2l8.1 8.6l-10.1 8l-17.7 -6.1l-6.4 -11.7l-11.3 13.8l-16.2 13.1l-3.9 -14.9l-15.4 2.5l9.9 -12.7l1.4 -20.8l3.9 -24.9l8.3 2.2zM1882.9 1025.6l-2.6 18.2l12.8 18.7l-14.7 20.4l-32.8 17.8l-9.9 4.6l-14.9 -3.7l-31.8 -8.2l11.2 -11.5l-24.8 -13l20.2 -5.2l-0.5 -8l-23.9 -6.4l7.7 -18.2l17.3 -4.2l17.7 19l17.3 -15.2l14.3 8l18.5 -15.1l18.9 2zM1184.8 1005.6l-12.8 1.5l-2.8 -14.5l4.8 -16.9l10.5 -4.2l8.9 8.4l0.1 12.9l-1.3 4.1l-7.4 8.7zM0 950.3l27.9 23.8l29.8 29.9l-1 18l7.7 7.1l-2.6 -20.9l30.9 4.3l22.2 26.7l-11.3 12l-18.6 2.8l-0.3 26.3l-4.5 5.5l-10.7 -0.8l-8.7 -9.2l-15.1 -7.8l-2.5 -11.7l-11.6 -4.5l-12.9 3.5l-6.2 -9.6l2.5 -10.3l-13.7 6.6l5.2 13l-6.5 11.5l-0.1 0.1l-14.6 11.8l-14.8 -2l10.3 14l6.8 21.1l5.2 6.8l1.3 10.3l-2.9 6.5l-21.2 -5.3l-31.8 18.3l-10.1 2.8l-17.4 16.7l-16.5 14.2l-4.2 10.4l-16.3 -15.9l-29.6 18l-5.2 -8.5l-11 9.8l-15.2 -3.1l-3.7 14.7l-13.6 21.2l0.4 8.7l13 4.8l-1.6 30.3l-10.5 0.8l-4.9 16.9l4.7 8.5l-19.9 10l-3.9 22l-17 4.7l-3.4 18.9l-16.4 17.1l-4.2 -12.6l-4.9 -27.2l-6.3 -43.3l5.5 -28.3l9.6 -12.5l0.6 -9.9l17.6 -4.8l20.3 -27.6l19.7 -23.3l20.4 -18.5l9.1 -34l-13.8 2l-6.8 20.1l-28.9 25.8l-9.3 -29l-29.4 8.1l-28.5 38.9l9.5 13.7l-25.4 5.7l-17.6 2.3l0.8 -16l-17.7 -3.4l-14.1 11l-34.8 -3.9l-37.4 6.6l-36.8 42l-43.7 47.9l18 2.5l5.5 12.2l11.1 4.3l7.3 -9.7l12.5 1.3l16.4 21.1l0.4 15.9l-8.9 18.4l-1 21.4l-5.1 27.9l-17.1 24.5l-3.9 11.5l-15.4 18.9l-15.3 18.5l-7.4 9.3l-15.1 9.1l-7.2 0.2l-7.2 -7.6l-15.2 11.4l-1.8 5.1l-4.4 -0.9l-4.9 5.2l-3.4 5.2l0.4 10.9l-5.8 3.3l-2.1 2.6l-4.2 4.4l-7.6 2.5l-5 4l-0.3 6.4l-1.3 1.6l4.5 2.4l6.4 6.4l9.9 17l2.8 9.2l0.1 16.3l-4.3 7.7l-10.3 2.6l-9.1 5.8l-10.3 1.2l-1.2 -7.6l2.1 -10.4l-5.1 -14.7l8.5 -2.4l-7.8 -12.2l-5.5 -2.8l-1.4 2.7l-3.3 1.2l-0.4 -2.7l-3 -1.3l-3.1 -2.3l3.2 -6.4l2.6 -1.7l-1 -2.7l2.9 -7.9l-0.7 -2.4l-6.7 -1.6l-5.3 -4l-15.9 4.3l-8.4 6.9l-12.3 4l6.1 -6.8l-2.4 -5.7l9 -10l-6 -7.9l-9.9 5.3l-12.9 10.4l-7 9.5l-11.1 0.7l-5.8 6.8l6 9.9l9.3 2.3l0.3 6.5l9.1 4.1l12.7 -10.2l10.1 5.6l7.3 0.4l1.9 7.5l-16.1 3.9l-5.3 7.7l-11.1 7l-5.8 9.8l12.2 7.6l4.5 13.5l6.9 12.4l7.8 10.3l-0.2 9.9l-7.2 3.6l2.7 7l6.8 4.1l-1.8 10.6l-2.9 10.3l-6.4 1.2l-8.3 13.9l-9.2 16.6l-10.6 15l-15.6 11.5l-15.8 10.5l-12.8 1.4l-7 5.5l-3.9 -4l-6.5 6.1l-15.9 6.1l-12 1.9l-3.9 12.8l-6.3 0.8l-3 -8.9l2.7 -4.7l-15.3 -3.9l-5.3 2l-15.2 10.4l-9.5 11.5l-2.5 8.3l8.7 12.7l10.6 15.6l10.4 7.3l6.9 9.5l5.2 21.7l-1.5 20.5l-9.5 7.7l-13.1 7.4l-9.3 9.7l-14.1 10.7l-4.2 -7.4l3.2 -7.8l-8.4 -6.6l-9.5 -1.7l-4.6 -6l-5.8 -12l-10.2 -5.4l-9.8 0.3l1.7 -9.2l-10 0l-0.9 12.9l-6.2 16.9l-3.6 10.3l0.7 8.3l7.4 0.4l4.7 10.5l2 9.9l6.4 6.6l6.9 1.3l5.8 6l2.7 1l6.7 6.9l4.7 7.7l0.7 7.7l-1.2 5.2l1.1 3.9l0.8 6.7l4 3.2l4.5 10l-0.2 3.9l-8.1 0.7l-10.7 -8.4l-13.5 -9l-1.3 -5.8l-6.6 -7.7l-1.6 -9.4l-4.1 -6.2l1.3 -8.4l-2.5 -4.8l-4.5 -4.4l-2 -5.7l-6 -6.5l-5.6 -5.4l-1.8 6.7l-2.2 -6.3l1.3 -7.2l3.3 -11.1l-1.1 -8.6l3.5 -8.8l-3.8 -6.9l0.9 -12.7l-4.6 -6.1l-3.7 -14l-2 -14.9l-5 -9.9l-7.5 6l-12.9 8.4l-6.4 -1l-7 -2.8l3.9 -14.7l-2.4 -11.2l-8.9 -13.9l1.4 -4.3l-6.7 -1.6l-8.1 -9.9l-3.2 -6.3l-0.6 -6.3l-2.2 -5.8l-4.8 -7.2l-10.5 -0.5l1.1 5.1l-3.6 6.8l-4.8 -2.5l-1.7 2.3l-3.2 -1.4l-4.4 -1.1l-1.6 4.5l-7.8 -0.2l-14 2.6l0.6 9.2l-6 7.1l-16.4 8.2l-12.7 14.1l-8.6 7.6l-11.3 7.8l-0.1 5.4l-5.6 3l-10.2 4.2l-5.4 0.6l-3.4 9l2.4 15.3l0.6 9.7l-4.9 11.1l0 19.7l-5.9 0.6l-5.2 8.8l3.5 3.8l-10.4 3.2l-3.8 7.9l-4.6 3.3l-10.7 -10.8l-5.3 -16.1l-4.4 -11.7l-3.9 -5.5l-6.1 -11.2l-2.8 -14.6l-2 -7.3l-10.4 -16.2l-4.7 -23.1l-3.4 -15.4l0.1 -14.6l-2.2 -11.4l-16.6 7.3l-8 -1.5l-14.8 -14.8l5.4 -4.4l-3.4 -4.9l-13.3 -10.5l-8.3 -3.1l-3.4 -9l-8.8 -9.6l-21 2.4l-18.5 0.2l-16 1.8l-21.4 -3.8l-12.4 -2.9l-12.8 -1.6l-4.9 -15.6l-5.4 -2.3l-8.8 2.3l-11.5 6.2l-13.8 -4.3l-11.6 -9.8l-10.9 -3.6l-7.6 -12.3l-8.4 -17.4l-6.1 2.1l-7.3 -4.4l-4.2 5.2l-6.7 -0.7l2.3 5.8l-1 3l3.7 9.8l4.4 11.1l5.6 3l2 4.4l7.7 5.4l0.7 5.3l-1.1 4.2l1.4 4.2l3.3 3.6l1.5 4.1l1.7 3.1l-0.7 -9.2l3 -6.6l3.1 -1.4l3.5 4l0.2 7.4l-2.5 7.3l2.2 4.8l2 -0.6l0.4 3.4l8.9 -1.9l9.4 0.3l6.9 0.4l7.8 -8.5l8.5 -8.1l7.2 -7.7l3.3 -4.4l1.4 1.1l-1.1 5.3l-1.5 2.3l1.6 9.9l5.1 8.6l6.3 4.5l8.4 1.6l6.7 2.3l5.1 7.1l3.1 4.1l4.1 1.5l0 2.8l-4.2 7.3l-1.8 3.4l-4.8 3.9l-4.2 8.4l-5.2 -0.7l-2.4 2.9l-1.8 6.2l1.4 8l-1 1.5l-5.3 0l-7.1 4.5l-1.1 5.8l-2.6 2.5l-7.1 -0.1l-4.5 3l0.1 4.9l-5.5 3.3l-6.3 -1.2l-7.6 4l-5.2 0.7l-8.3 3.2l-2.2 5.3l-0.2 4l-11.4 5l-18.2 5.5l-10.2 8.3l-5 0.6l-3.4 -0.7l-6.6 4.9l-7.3 2.2l-9.5 0.6l-2.9 0.7l-2.5 3.1l-3 0.8l-1.7 3l-5.6 -0.3l-3.7 1.6l-7.9 -0.6l-2.9 -6.8l0.3 -6.4l-1.9 -3.4l-2.2 -8.7l-3.3 -4.9l2.3 -0.5l-1.1 -5.4l1.3 -2.3l-0.4 -5.2l-1.5 -5.1l-3.5 -3.5l-0.9 -4.8l-5.8 -4.3l-6.1 -10l-3.2 -9.8l-7.9 -8.3l-5.1 -2l-7.5 -11.6l-1.3 -8.5l0.5 -7.3l-6.5 -13.7l-5.4 -4.9l-6.1 -2.6l-3.8 -7.2l0.6 -2.8l-3.1 -6.5l-3.3 -2.8l-4.4 -9.5l-7 -10.3l-5.8 -8.8l-5.7 0.1l1.8 -7.1l0.5 -4.6l1.4 -5.2l-0.4 -1.9l-3.2 5.3l-2.4 9.8l-3.1 6.7l-2.7 2.2l-3.8 -4.1l-5.1 -5.8l-8.1 -18.6l-1.2 1.1l4.7 13.8l7 13l8.6 19.9l4.2 6.8l3.7 7.2l10.2 13.8l-2.3 2.2l0.4 8l13.2 11.1l2.1 2.5l3.6 12l-2.5 2.2l1.7 12.5l4.2 14.4l4.3 2.9l6.2 4.5l6.6 13.8l3.2 10.9l6.2 5.7l15.5 11.1l6.3 6.7l6.2 6.8l3.6 4l5.6 3.5l2.7 3.6l-0.4 4.8l-6.5 2.8l4.9 3.2l3.7 2.1l2.2 4.8l5.1 4.9l5.7 0l10.7 -2.9l12.4 -1.4l10 -3.6l5.7 -0.8l4 -2.1l6.5 -0.4l3.7 -0.2l5.2 -1.8l6 -1.1l5.4 -4l4.3 0l0.3 3.2l-1 6.7l0 6.1l-2.4 4.2l-3.2 12.5l-5.5 12.8l-7 14.7l-9.8 16.8l-9.7 12.7l-13.4 15.6l-11.4 9.2l-17 11.3l-10.6 8.7l-12.4 13.8l-2.7 6l-2.5 2.7l-8 4.5l-2.8 4.7l-4.3 0.9l-1.6 8l-3.7 4.6l-2.2 7.6l-4.6 3.8l-5.2 14l0.7 6.5l7.2 4.2l0.4 3l-3.1 6.9l0.6 3.5l-0.7 5.5l3.9 7.2l4.8 11.4l4.1 2.5l1.8 5.2l-0.4 11.6l1.4 10.2l0.4 18.3l2 5.7l-3.4 8.4l-4.4 8.3l-7.2 7.3l-10.4 4.5l-12.9 5.8l-12.8 12.9l-4.4 2.2l-7.9 8.5l-4.7 2.8l-1 8.6l5.4 9.3l2.3 7.1l0.1 3.7l2 -0.6l-0.3 12.1l-1.8 5.7l2.6 2.2l-1.7 5.2l-4.7 4.4l-9.4 4.2l-13.7 6.8l-5 4.7l1 5.3l2.9 0.9l-1 6.7l-2.8 9.3l-1.3 10.7l-3 5.8l-7.8 6.6l-2.2 1.9l-4.8 6.6l-3.2 6.8l-6.4 9.5l-12.9 13.7l-8 8.1l-8.6 6.2l-11.9 5.3l-5.8 0.7l-1.5 3.8l-6.9 -2l-5.6 2.6l-12.4 -2.6l-6.8 1.6l-4.8 -0.7l-11.7 5.4l-9.7 2.2l-7 5.2l-5.2 0.4l-4.8 -4.9l-3.9 -0.3l-4.9 -6.2l-0.5 2l-1.5 -3.7l0 -8l-3.6 -9.1l3.6 -2.5l-0.3 -10.3l-7.4 -12.4l-5.7 -11.2l-0.1 0l-8.1 -17l-8.5 -9.7l-4.4 -9.4l-2.6 -12.4l-2.7 -9.1l-3.9 -19.3l-0.2 -14.8l-1.5 -6.7l-4.4 -5.1l-5.9 -10.1l-6 -14.5l-2.4 -7.6l-9.3 -11.7l-0.7 -9.2l-1.1 -7.5l1.6 -10.4l3.9 -10.8l0.6 -5l3.7 -10.6l2.7 -4.8l6.6 -7.6l3.6 -5.2l1.2 -8.6l-0.6 -6.6l-3.4 -4.1l-3 -7l-2.8 -7l0.6 -2.3l3.5 -4.6l-3.4 -11.1l-2.4 -7.7l-5.7 -7.2l1.1 -2.3l-1.6 -3.5l-3 -8.6l-9.4 -12.1l-11.7 -11.5l-7.5 -9.4l-6.9 -11.8l0.4 -3.7l2.5 -3.7l2.7 -8.2l2.3 -8.5l-2.1 -1.7l3.9 -12.8l1.6 -9l-4.4 -7.5l-5.2 -1.9l-2.3 -5.2l-2.9 -1.6l0.1 -3.2l-11.8 4.2l-4.3 -0.7l-4.4 2.6l-9.1 -0.2l-6.1 -7.2l-3.7 -8.2l-8.1 -7.6l-8.5 0.2l-10.1 -0.1l-9.4 1.4l-9.1 2.4l-17.9 6.7l-6.3 3.9l-10.2 3.3l-10.2 -3.2l-5.2 0.1l-7.9 -2.2l-7.3 0.1l-13.5 2l-7.9 3.3l-11.2 4.2l-2.3 -0.3l-2.9 0.1l-11.8 -5.5l-10.3 -8.7l-9.7 -6.2l-7.7 -7.4l-3 -0.8l-8.2 -4.7l-5.9 -6.1l-2 -4.2l-1.4 -8.5l-5 -6.8l-4.4 -4.6l-2.9 -1.4l-2.9 -2.3l-1.3 -5.2l-1.7 -2.5l-3.2 -1.9l-6.1 -4.9l-4.8 -0.7l-2.6 -3.3l0 -1.8l-3.4 -2.4l-0.7 -2.5l-1.9 -9l1.4 -5.2l-4.7 -9.1l-5.6 -4.2l5 -2.2l5.5 -8.3l2.7 -6.1l-1 -6.3l3.2 -5.9l1.4 -11.3l-1.3 -11.8l-1.3 -6l1.1 -6l-3 -5.8l-5.9 -5.3l0.5 -5.1l0.5 -5.7l4.3 -3.3l3.8 -6.5l-0.8 -4.1l4 -8.8l6.3 -7.9l3.8 -2l3 -7.3l0.3 -6.7l4.1 -7.8l7.6 -4.7l7.2 -13l5.9 -5.2l10.6 -1.4l9 -8.8l5.7 -3.5l9.5 -10.9l-2.9 -16.5l4.4 -11.4l1.5 -7.2l7.3 -9.1l11.4 -6.2l8.4 -5.7l7.7 -14.3l3.5 -8.6l8.4 0.1l6.9 5.9l10.8 -1l11.8 3.1l4.9 0.2l11 -7.7l12.2 -2.4l7.2 -5.8l11 -4.3l19.3 -2.5l18.8 -1.2l5.7 2.1l10.8 -5.6l12.1 -0.1l4.6 3.3l7.8 -0.8l12.4 -5.8l8 1.7l-0.4 7.2l9.7 -5.2l0.8 2.7l-5.7 6.9l-0.1 6.6l4 3.5l-1.5 12l-7.5 7l2.2 7.5l5.8 0.2l2.9 6.5l4.3 2.1l13.4 4.7l4.8 -1.2l9.5 2.3l15 6l5.4 11.9l10.2 2.6l16 5.5l12.2 6.6l5.5 -3.4l5.5 -6.1l-2.7 -10.2l3.6 -6.5l8.2 -6.4l7.8 -1.8l15.4 2.8l3.9 6l4.2 0l3.6 2.3l11.3 1.6l2.8 4.4l15.1 -0.2l11 3.5l11.3 4l5.3 2l8.7 -4.2l4.7 -3.8l10 -1.1l8.2 1.7l3 6.6l2.7 -4.4l9.1 3.2l8.9 0.7l5.6 -3.3l3.3 -4.4l-0.8 -0.8l3 -6.2l2.3 -10.2l1.6 -3.4l0.4 -0.2l4 -11.1l5.7 -9.7l0.2 -0.5l-1.1 -10.6l2.8 -5.8l-4.2 -6.3l4.3 -5.4l-6.9 1.3l-9.5 -3.3l-7.9 8.1l-17.2 1.6l-9.2 -7.6l-12.3 -0.4l-2.6 5.8l-7.9 1.7l-11 -7.5l-12.4 0.2l-6.7 -14.2l-8.4 -8l5.6 -11.3l-7.2 -7l12.6 -14.2l17.5 -0.6l4.8 -11.4l21.7 2l13.6 -9.9l13.3 -4.3l18.8 -0.3l19.9 10.7l16.3 5.9l13.3 -2.4l9.8 1.4l13.4 -7.9l1.7 -6.5l-2.9 -10.5l-6.5 -5.7l-6.3 -1.8l-4.2 -4.8l-14.5 -13.3l-13 -6.1l-9.8 -9.4l8.3 -2.6l9.4 -13.7l-6.4 -6.5l16.8 -6.8l-0.3 -3.6l-10.2 2.7l-9.1 1.3l-7.6 5.4l-10.6 0.9l-9.8 6.1l0.6 10.2l5.6 3.9l11.6 -1l-2.2 5.8l-12.5 2.8l-15.4 9.3l-6.3 -3.3l2.5 -7.5l-12.5 -4.7l2.1 -3.1l10.8 -5.5l-3.2 -3.7l-17.7 -4.2l-0.8 -6.2l-10.5 2.1l-4.3 9.1l-8.8 12l0.3 4.2l-5.5 3.4l-3.5 -1.5l-3.2 19.2l-5.9 6.5l-4.1 11.1l3.6 8.8l1.4 5.9l9.9 4.9l-2.1 3.7l-13.5 0.8l-4.8 4.6l-9.5 8.1l-3.6 -6.9l0.2 -3.1l-7 -0.5l-5.9 -1.4l-13.8 3.9l7.9 8.4l-5.8 2.4l-6.3 0l-6 -7.6l-2.1 3.2l2.5 8.9l5.7 6.9l-4.3 3.2l6.3 6.8l5.6 4.2l0.2 8.1l-10.5 -3.8l3.3 7.3l-7.2 1.5l4.3 12.6l-7.5 0.1l-9.3 -6.1l-4.3 -11.4l-2 -9.6l-4.4 -6.7l-5.9 -8.4l-0.7 -4.2l-2 -1l-0.2 -3.3l-6.3 -5l-1 -7.1l1 -10.3l1.5 -4.7l-1.9 -2.4l-2.4 -1.2l-3.2 -5l-4.9 -3.1l-10.7 -5.7l-6.6 -5.6l-10.4 -4.7l-9.5 -11.6l2.3 -1.2l-5.2 -6.7l-0.2 -5.4l-7.4 -2.5l-3.5 6.9l-3.3 -5.4l0.2 -5.6l0.4 -0.2l2.6 -1.5l-9.1 -2.4l-9.2 5.8l0.6 8l-1.4 4.5l3.7 8.1l10.7 8l5.7 12.9l12.7 12.4l8.9 -0.1l2.8 3.4l-3.2 3l10.2 5.5l8.3 4.5l9.8 7.9l1.2 2.8l-2.2 5.3l-6.3 -7l-9.9 -2.4l-4.7 9.6l8.2 5.5l-1.4 7.6l-4.7 0.9l-6.1 12.4l-4.8 1.2l0.1 -4.5l2.3 -7.8l2.5 -3.1l-4.4 -8.5l-3.5 -7.5l-4.7 -1.8l-3.4 -6.5l-7.3 -2.7l-4.9 -6.1l-8.5 -0.9l-8.9 -6.9l-10.4 -9.9l-7.7 -9l-3.5 -15.5l-5.7 -1.8l-9.2 -5.2l-5.3 2.1l-6.6 7.4l-4.7 1.1l-10.3 8.9l-22.5 -4.3l-16.5 5.1l-1.3 9.3l0.6 9l-10.8 10.1l-14.6 3.2l-1 5l-7 8.3l-4.4 12.1l4.4 8.3l-6.5 6.5l-2.5 9.4l-8.6 2.9l-8 10.9l-14.5 0.2l-10.8 -0.2l-7.1 5l-4.4 5.3l-5.5 -1.2l-4.3 -4.7l-3.2 -8.2l-10.6 -2.2l-4.6 3.7l-6 -2l-5.8 1.5l1.7 -11.1l-1.1 -8.9l-5.1 -1.4l-2.7 -5.5l0.9 -9.5l4.5 -5.4l0.9 -6l2.3 -9l-0.2 -6.4l-2.3 -5.4l-0.5 -5.2l0.6 -10.9l-4.7 -6.7l16.1 -11.3l13.9 2.8l15.3 -0.1l12.1 2.7l9.5 -0.8l18.4 0.5l5.9 -9.5l2.1 -32l-11.7 -17.4l-8.4 -8.5l-17.4 -6.5l-1.1 -12.5l14.7 -3.7l19.1 4.4l-3.6 -19.7l10.8 7.5l26.4 -13.7l3.5 -14.7l9.9 -3.6l9.1 -3.6l5.9 -5l10 -27.5l15.5 -7.9l9.5 0.5l2.2 -4l9.5 -1.1l2.1 4.2l7.7 -9.4l-2.6 -7.4l-0.5 -11.1l-4.6 -11.1l-0.3 -20.8l1.8 -5.6l3.3 -6.3l10 -1.2l4 -5.9l9.2 -6l-0.4 10.9l-3.4 6.8l1.4 5.9l6.2 3.1l-2.8 7.7l-3.4 -2.2l-8.2 14.6l3.1 9.7l0.2 7.6l11.5 4.6l-0.1 6.9l11.6 -3.7l6.3 -5.3l12.9 7.7l5.4 6.2l7.7 -5.7l17.8 -9l14.3 -6.7l11.4 3.3l0.8 4.8l11 0.3l2.6 -8.7l15.7 -6.4l-2.4 -17l0.4 -15.5l5.5 -13.1l10.8 -7.3l9 15.8l9.2 -0.4l2.1 -16.2l1.3 -12.7l-4.1 2.7l-7.3 -7.7l-0.9 -12.7l14.3 -6.2l14.4 -3.2l12.3 3.7l11.8 -0.7l12.9 -12.5l-11.9 -10.9l-20.7 1.9l-20 8.4l-18.5 4.8l-6.6 -12.5l-11 -7.6l2.5 -23.3l-5.5 -22l5.4 -14.5l10.4 -16l26 -28.5l7.6 -5.7l-1.2 -11.5l-15.8 -13.1l-19.6 7.9l-11 19.1l1.7 16.2l-18 20.9l-22 21.7l-8.3 34.2l8.1 16.6l10.9 12.7l-10.5 25.3l-11.8 5.1l-4.4 36l-6.4 19.4l-13.8 -2l-6.5 16l-13.1 0.9l-3.7 -19.1l-9.5 -23.7l-8.6 -30.4l-7.7 -13.7l-22.4 25.5l-15.2 5.1l-15.7 -11.1l-4.1 -23.8l-3.6 -53.9l10.5 -15.7l30 -21.1l22.5 -26.7l20.8 -37.8l27.4 -56l19 -23l31.3 -40.2l24.9 -14.6l18.8 1.8l17.3 -28.4l20.7 1.6l20.5 -7l35.5 25.3l-14.6 9.1l12.5 20.7l11.7 -11.4l18.7 19.8l31.1 7.6l43 35.1l8.8 14.2l0.7 19.5l-12.6 15l-18.6 7.5l-50.8 -21.6l-8.3 3.7l18.5 20.7l1.5 40.2l14.6 8l8.9 6.7l1.5 -12.6l-7.1 -11.8l7.5 -9.7l27.5 16.6l9.6 -6.4l-7.7 -19.9l26.5 -27.3l10.5 1.6l10.7 9.9l6.6 -19.6l-9.5 -17.4l5.6 -17.9l-8.4 -19l31.8 9.9l6.5 17l-14.4 3.7l0.1 16.4l8.9 9.9l17.6 -6.3l2.8 -18.7l23.8 -14.3l39.7 -26.6l8.6 1.5l-11.2 18.9l14.1 3.2l8.1 -10.5l21.4 -0.9l16.8 -13l13 18.8l12.9 -20.6l-11.9 -18.7l5.9 -10.8l33.6 10l15.8 10.1l41.2 35.7l7.6 -16.1l-11.5 -16.7l-0.4 -6.8l-13.7 -3.2l3.8 -15.5l-6.1 -26.4l-0.3 -11.1l20.9 -32.5l7.5 -34.1l8.5 -7.7l30.1 10.3l2.3 21l-10.7 29.5l7.1 11.3l3.6 24.2l-2.6 44.9l12.6 19.2l-4.9 20.4l-22.3 41.4l13 4.2l4.5 -10.3l12.6 -7.3l3 -14.5l9.8 -14.1l-6.6 -17.3l5.3 -20.7l-12.4 -2.6l-2.8 -17.9l9.1 -33.7l-14.8 -28.5l20.4 -24.5l-2.6 -27l5.7 -0.8l5.9 21.1l-4.5 35.2l12.2 6.4l-5.2 -25.8l19 -14.6l23.7 -2l21 21.1l-10.1 -31l-1.2 -41.8l19.8 -8.1l27.4 1.8l24.7 -5.4l-9.3 -21.8l13.2 -28.5l13 -1.2l22.1 -22.4l30.1 -6.2l3.8 -12.8l29.9 -4.4l9.3 10.6l25.5 -25.3l20.9 0.8l3.2 -21.2l10.8 -21.7l26.9 -21.5l19.5 17l-15.5 12.7l25.8 7.8l3 24.5l10.5 -11.9l33.2 0.6l25.7 23.8l9.1 17.6l-2.8 23.7l-12.6 13.2l-29.9 24l-8.6 12.5l14.2 5.9l16.8 10.3l10.2 -7.8l5.8 26l5 -10.4l18.2 -6.3l36.5 6.6l2.8 18.6l47.6 5.8l0.6 -30.3l24.1 7l18.2 -0.2l18.4 20.9l5.2 24.5l-6.7 15.6l14.3 28.3l17.9 14.2l10.9 -37.3l18.3 16.3l19.4 -9.7l22 11.1l8.4 -10.1l18.6 5l-8.2 -34.1l15 -16.5l102.8 24.6l9.7 21.8l29.7 27l46 -6.6l22.6 5.7l9.5 14.2l-1.4 24.5l14.1 9.2l15.2 -6.6l20.1 -0.9l21.5 6.4l21.6 -3.6l19.8 28.5l14.1 -10.1l-9.2 -20.7l5.1 -14.7l36.3 9.3l23.6 -2l32.8 15.6l15.9 14zM2606.8 1531.4l5.7 10.7l5.4 0.7l3.4 4l-9.3 1.2l-2 11.5l-1.9 5.2l-4.2 3.4l0.3 7.2l3.6 10.7l10.8 2.9l7.9 7.2l16.1 2.4l17.8 -3.7l1.1 -3.4l-2.1 -10.1l1.6 -15.2l-8.8 -4.9l2.9 -10.2l-7.5 -0.8l2.5 -12.6l10.7 3.7l10 -4.9l-8.3 -9l-3.3 -8.8l-9.1 3.9l-1.2 11.2l-3.6 -9.9l-0.6 -3.7l2.8 -6.4l-2.2 -5.4l-13.1 -5.3l-5.2 -14.1l-6.3 -4l-0.3 -5.2l11 1.5l0.5 -11.7l9.6 -2.7l10 2.4l2 -15.8l-2 -10.3l-11.4 0.8l-9.7 -4l-13.1 7.3l-10.6 3.4l-5.2 9.8l-11 2.6l-11.3 16.7l10.3 15l-1.1 10.6l12.4 18.1l6 8zM959.7 945.8l-7 11l-15.4 -9.5l-9.2 3.5l-15.6 -14.5l10.1 -10l7.9 -14.4l12.1 9.5l6.8 5.9l3.4 6.1l6.9 12.4zM0 864.3l0 24.1l-12.5 1.8l-2 -11l14.5 -14.9zM0 864.3l1.5 -1.4l9.6 0l16.5 10.2l-1 4.9l-11.7 8.3l-14.9 2.1l0 -24.1zM1017.8 933.2l-0.1 32.5l15.2 -24.8l13.6 20.4l-3.4 22.8l11.1 20.1l11.8 -21.6l8.3 -26.6l0.7 -35.4l16.1 2.5l16.8 4.9l15.3 16l0.7 15.7l-8.5 16.5l8.1 16.1l-1.5 14.4l-22.3 20.2l-15.8 4.4l-11.8 -8.6l-3.4 14.2l-10.9 23.3l-3.4 11.7l-13.1 17.9l-16.3 1.7l-9 10.9l-0.8 16.5l-13.2 3.1l-13.9 19.9l-12.3 26.8l-4.5 18.3l-0.6 26l16.7 3.7l5.2 20.3l5.3 16l15.9 -4.1l21.1 9l11.4 7.9l8.1 9.7l14.3 5.5l12 8.5l18.8 1.2l12.4 1.9l-1.8 17.1l3.5 19.3l8.2 21l17 17.5l8.7 -6l6.2 -19l-5.9 -30.1l-8.1 -10.3l18.3 -9.2l12.8 -14.1l6.3 -14.3l-0.9 -13.9l-7.7 -18l-13.9 -16.4l13.5 -23.4l-5 -20.8l-3.8 -37.2l7.9 -5.7l19.5 6.6l11.8 2.4l9.4 -6.4l10.5 8.3l14.1 13.9l3.4 9.2l20.3 1.8l-0.3 19.5l3.8 28.4l10.4 3.5l8.2 12.8l16.5 -12.1l10.9 -24.6l7.5 -10.6l8.8 20.2l14.9 28.1l12.5 25.4l-4.5 13l15.1 11.5l10.2 11.5l18.2 5.1l7.3 6.3l4.5 16.5l8.8 2.5l4.6 7.2l0.8 21.2l-8.2 6.9l-8.2 6.4l-18.7 6.5l-14.3 14.7l-19.3 2.9l-24.3 -3.7l-17.1 -0.2l-11.8 1.3l-9.5 12.6l-14.5 7.8l-16.4 22.7l-13.1 15.4l9.6 -2.7l18.3 -22.2l23.9 -14.4l17 -1.7l10.1 8.5l-10.8 11.5l3.6 18.2l3.8 12.5l14.7 8.2l18.8 -2.4l11.4 -18.6l0.8 12.1l7.4 5.9l-14.1 10.7l-25.2 9.5l-11.3 6.5l-12.7 11.4l-8.6 -1.2l-0.5 -13.4l19.8 -13.3l-18.2 0.5l-12.7 2l2 5.3l-12.1 7.7l-11.8 5.5l-12 4.7l-6.5 10.2l-1.4 2.6l-0.1 8.2l3.7 8.1l4.7 0.4l-1.1 -5.6l3.4 3.4l-0.9 4.3l-7.7 2.5l-5.5 -0.3l-8.4 2.7l-4.9 0.7l-6.7 0.8l-9.4 4.3l16.7 -2.8l3.3 2.9l-15.9 4.5l-7.3 0l0.4 -1.9l-3.5 4.2l3.4 0.7l-2.5 10.7l-8.3 11.3l-0.8 -3.8l-2.5 -0.8l-3.7 -3.6l2.3 7.9l2.7 2.6l0.3 5.5l-3.6 5.6l-6.4 11.5l-1.1 -0.6l3.6 -9.8l-5.9 -5.5l-1.3 -12.1l-2.2 6.3l2.4 9.2l-7.1 -2.1l7.5 4.5l0.5 13.7l3.2 1l1.2 4.9l1.6 14l-7.2 10.4l-11.8 4.1l-7.5 8l-5.7 0.9l-5.8 5l-1.5 4.6l-12.5 8.8l-6.5 6.4l-5.3 8l-1.8 9.4l2 9.1l3.8 11.2l5.1 9.2l0 5.6l5.4 14.9l-0.3 8.6l-0.5 4.9l-2.8 7.7l-3.4 1.6l-5.7 -1.6l-1.8 -5.5l-4.3 -2.9l-6 -10.9l-5.3 -9.8l-1.7 -5l2.3 -8.6l-3.1 -7.1l-8.9 -11l-4.5 -2l-11.5 6l-2 -0.7l-5.5 -6.1l-7.1 -3.3l-12.9 1.7l-10.1 -1.5l-8.7 0.9l-4.8 1.9l2.2 3.7l-0.2 5.3l2.4 2.6l-2.2 1.7l-4.2 -1.9l-4.3 2.4l-8.2 -0.3l-8.5 -7l-9.9 1.7l-8.3 -3.1l-7.1 1l-9.6 3l-10.3 9.7l-11.3 5.6l-6.3 6.1l-2.5 5.8l-0.2 8.8l0.6 6.1l2.1 4.3l0.1 0l-0.1 0.1l-4.3 11l-2 9l-0.9 16.6l-1.1 6l2 6.7l3.5 6l2.3 9.5l7.5 9l2.7 6.9l4.5 5.9l12.1 3.2l4.6 5l10 -3.3l8.7 -1.3l8.5 -2.1l7.2 -2.1l7.2 -4.9l2.7 -7l0.9 -10.2l2 -3.6l7.7 -3.2l12.1 -2.8l10 0.4l7 -1l2.7 2.6l-0.4 5.9l-6.1 7.2l-2.7 7.4l2.1 2.1l-1.7 5.2l-2.9 9.3l-2.9 -3.1l-2.4 0.3l0.1 1.7l2.2 0.1l-0.2 3.2l-1.9 5.2l1 1.8l-1.2 4.3l0.7 1.1l-1.3 6.1l-2.2 3.1l-2.1 0.4l-2.2 4.1l3.7 2.1l0.9 -1.7l3.4 1.5l1.2 0.4l2.5 -2.1l3.2 -0.1l1.1 0.9l1.8 -0.5l5.2 1l5.3 -0.3l3.7 -1.3l1.3 -1.3l3.6 0.6l2.7 0.8l3 -0.3l2.3 -1l5.2 1.6l1.8 0.3l3.5 2.2l3.2 2.6l4.2 1.9l3 3.2l-1 1.1l-0.6 2.7l1.2 4.3l-2.6 4l-1.3 4.7l-0.3 5.1l0.6 3l0.3 5.3l-1.8 1.1l-1.1 5l0.8 3.1l-2.3 2.9l0.5 3.2l1.8 1.9l2.8 6.3l4.5 4.6l5.3 4.9l4.1 4.2l-0.3 2.4l4.6 0.5l1.1 -0.9l3.1 2.8l5.6 -0.8l4.9 -2.9l6.8 -2.3l3.9 -3.5l6.3 0.7l-0.4 1.1l6.3 0.4l5.1 2l3.7 3.5l4.3 3.2l5.9 0.3l8.5 -8l4.7 -1.2l0.1 -3.8l2.1 -9.8l6.5 -5.4l7.2 -0.2l0.9 -2.4l8.9 0.9l8.9 -5.8l4.5 -2.6l5.5 -5.6l4 0.7l3 3l-2.2 4l-0.3 2.7l-6.7 1.4l3.7 5.2l-0.1 6.1l-5 6.7l4.3 9.1l4.9 -0.7l2.5 -8.3l-3.5 -4.1l-0.6 -8.8l14.2 -4.7l-1.6 -5.5l4 -3.6l4.1 8.1l8 0.2l7.4 6.5l0.4 3.8l10.2 0.1l12.2 -1.2l6.5 5.2l8.7 1.4l6.4 -3.6l0.1 -2.9l14.1 -0.7l13.7 -0.1l-9.7 3.4l3.9 5.4l9.1 0.9l8.6 5.7l1.8 9.2l5.9 -0.2l4.5 2.7l7.5 4.2l7 7.5l0.3 5.9l4.3 0.2l6.1 5.6l4.5 4l13.6 2.3l1.2 -2.1l9.3 -0.8l12.2 3.1l3.9 1.2l8.3 2.8l12.1 9.6l1.8 4.7l3.9 -0.6l2.9 6.3l6.3 20l6.1 1.8l0.3 7.9l-8.5 9.4l3.5 3.4l20.1 1.8l0.4 11.4l8.7 -7.5l14.3 4.1l18.9 7l5.5 6.6l-1.8 6.3l13.2 -3.5l22.1 6l17 -0.4l16.8 9.4l14.6 12.8l8.8 3.3l9.7 0.5l4.1 3.6l3.9 14.5l1.8 7l-4.5 19l-5.8 7.5l-16 16.1l-7.3 13.1l-8.4 10.2l-2.8 0.2l-3.2 8.6l0.8 22l-3.1 18.3l-1.3 7.9l-3.6 4.7l-2 16.1l-11.5 15.8l-2 12.6l-9.2 5.3l-2.6 7.5l-12.4 -0.1l-17.9 4.8l-8 5.5l-12.7 3.6l-13.4 10l-9.7 12.5l-1.6 9.4l1.8 7.1l-2 13l-2.6 6.3l-8 7.1l-12.6 23.2l-10 10.6l-7.8 6.2l-5.2 12.9l-7.5 7.8l-4.9 8.6l-12.8 7.7l-8.4 -2.7l-6.2 1.4l-10.5 -5.9l-7.7 0.5l-7 -7.7l-0.7 7.2l14.4 11.9l-1.5 9.7l7 6.1l-0.5 6.9l-11 18.4l-16.8 7.8l-22.9 3l-12.4 -1.4l2.4 8.7l-2.4 11.1l2.1 7.5l-6.8 5.3l-11.7 2.1l-10.9 -5.5l-4.4 4l1.6 15.1l7.7 4.6l6.2 -4.8l3.4 8l-10.5 4.8l-9.1 9.7l-1.7 15.9l-2.7 8.6l-10.7 0l-9 8.3l-3.2 12.2l11.2 12.2l10.8 3.4l-3.9 15.2l-13.4 9.6l-7.4 20.4l-10.4 7.1l-4.6 8.3l3.6 18.9l7.6 10.7l-4.8 -0.9l-10.1 -0.1l-5.5 4.5l-10.2 6.8l-1.9 17.8l-4.8 0.5l-12.8 -6.3l-13.1 -13.2l-14.1 -10.7l-3.6 -11.7l3.2 -10.7l-5.7 -11.9l-1.5 -29.9l4.9 -16.4l12 -13l-17.3 -4.8l10.9 -14.5l3.8 -26.8l12.7 5.6l5.9 -32.4l-7.6 -4.1l-3.6 19.3l-7.1 -2.2l3.5 -22l3.9 -27.9l5.2 -10.1l-3.2 -14.2l-1 -16.3l4.8 -0.4l7 -22.8l7.9 -22.2l4.8 -20.2l-2.6 -20.1l3.4 -10.8l-1.4 -16.2l6.7 -15.8l2 -24.6l3.7 -26l3.5 -27.5l-0.8 -19.9l-2.4 -17l-11.4 -6.9l-1 -4.8l-22.6 -12l-20.4 -12.9l-8.7 -7.3l-4.7 -9.7l1.9 -3.4l-9.7 -15.3l-11.2 -21.4l-10.8 -22.9l-4.6 -5.3l-3.6 -8.4l-8.8 -7.5l-8.2 -4.6l3.7 -5.2l-5.5 -10.8l3.6 -8l9 -7.2l6.1 -8.6l-2.5 -4.9l-4.3 5.3l-6.8 -5l2.3 -3.2l-2 -10.4l4 -1.7l2.2 -7.1l4.3 -7.3l-0.9 -4.6l6.3 -2.5l7.8 -4.5l-1.5 -3.5l4.2 -0.9l-0.5 -5.7l2.7 -4.1l5.6 -0.8l4.8 -7.1l4.3 -6l-4.1 -2.8l2.1 -6.6l-2.5 -10.4l2.4 -3l-1.8 -9.7l-4.6 -6.1l-3.8 -3.3l-2.4 -6.2l2.7 -3.1l-2.8 -0.8l-2.2 -3.8l-5.6 -3.2l-5 0.8l-2.3 4l-4.6 2.9l-2.5 0.3l-1.1 2.4l5.4 6.3l-3.1 1.5l-1.6 1.6l-5.3 0.6l-2 -6.8l-1.5 1.9l-3.7 -0.7l-2.3 -4.6l-4.7 -0.7l-2.9 -1.4l-4.9 0l-0.3 2.5l-1.4 -1.7l-6.1 -2.6l-2.3 -2.4l1.3 -2l-0.5 -2.5l-3.1 -2.8l-4.5 -2.2l-3.9 -1.5l-0.8 -3.4l-2.9 -2.1l0.7 3.4l-2.3 2.8l-2.6 -3.2l-3.6 -1.2l-1.6 -2.3l0.1 -3.5l1.5 -3.7l-3.2 -1.6l2.6 -2.3l-3.9 -3.6l-5.4 -4.7l-2.5 -3.9l-4.8 -3.7l-5.7 -5.2l1.3 -1.9l1.9 1.8l0.8 -0.8l-1.9 -3.7l-3.5 -1l-1.3 2.8l-6.5 -0.2l-4.1 -1.1l-4.8 -2.4l-6.3 -0.7l-3.2 -2.5l-5.8 -2l-7.1 -0.3l-5.2 -2.3l-6.1 -4.8l-12.9 -12.7l-5.9 -3.9l-9.3 -3l-6.4 0.8l-9.1 4.5l-5.7 1.1l-8 -3.1l-8.6 -2.2l-10.6 -5.5l-8.5 -1.6l-12.9 -5.6l-9.5 -5.7l-2.9 -3.2l-6.4 -0.7l-11.6 -3.8l-4.7 -5.4l-12.3 -6.9l-5.7 -7.6l-2.7 -5.9l3.8 -1.2l-1.2 -3.4l2.7 -3.2l0 -4.2l-3.8 -5.5l-1 -4.9l-3.9 -6.2l-10 -12.3l-11.4 -9.8l-5.6 -7.8l-9.7 -5.1l-2.1 -3.1l1.7 -7.9l-5.8 -2.9l-6.7 -6.2l-2.9 -9l-6.1 -1l-6.6 -6.8l-5.3 -6.3l-0.5 -4.1l-6.1 -9.9l-4.1 -10.1l0.2 -5.1l-8.2 -5.3l-3.8 0.6l-6.5 -3.7l-1.8 5.5l1.9 6.4l1.1 9.9l3.9 5.4l8.4 9l1.9 3l1.7 1l1.5 4.4l2 -0.2l2.3 8.4l3.5 3.2l2.4 4.6l7.1 6.4l3.8 11.9l3.4 5.5l3.2 5.9l0.6 6.6l5.5 0.4l4.6 5.6l4.1 5.6l-0.3 2.2l-4.8 4.5l-2 0l-3 -7.5l-7.5 -7.1l-8.2 -6.1l-5.8 -3.2l0.4 -9.1l-1.7 -6.9l-5.4 -3.9l-7.9 -5.7l-1.5 1.6l-2.9 -3.3l-7 -3.1l-6.7 -7.4l0.8 -1l4.8 0.8l4.2 -4.9l0.4 -5.8l-8.8 -9.3l-6.7 -3.6l-4.1 -8.2l-4.3 -8.6l-5.2 -10.7l-4.7 -12l-1.9 -7l-7.3 -7.8l-5.3 -1.6l-1.3 -4l-6.4 -0.7l-4.1 -3.7l-10.5 -1.3l-2.9 -2.3l-1.4 -7.6l-11.1 -14l-9.4 -19.8l0.4 -3.3l-5 -4.8l-8.8 -12.2l-1.6 -12l-6.1 -8.1l2.5 -12.4l-0.4 -13.1l-3.6 -11.8l4.4 -14.7l2.8 -29l-2.1 -22.1l-3.6 -14.3l-3.2 -7.9l1.3 -3.3l16.5 5.7l6 16l2.8 -4.5l-1.8 -13.9l-3.8 -14l-1.6 -0.1l-22 -17.2l-8.1 -7.7l-20.6 -7.4l-6.4 -16.1l1.7 -11.3l-14.6 -8l-2 -15.3l-13.8 -14l-0.2 -10.1l-6.3 -7.5l-10 -6.4l-3.2 -17.7l-14.7 -16.8l-6.1 -20.1l-10.9 -1.4l-18.1 -0.5l-13.4 -6.2l-23.5 -23l-10.9 -4.2l-19.9 -8.2l-15.7 2l-22.4 -10.5l-13.5 -9.9l-12.7 4.9l2.4 16l-6.3 1.4l-13.2 4.7l-10 7.6l-12.6 4.8l-1.6 -13.2l5.1 -22.5l12.1 -7.2l-3.1 -5.9l-14.5 13l-7.8 15.4l-16.4 16l8.3 10.8l-10.7 15.6l-12.3 9l-11.3 6.5l-2.9 9.3l-17.7 10.7l-3.6 9.6l-13.3 8.6l-7.8 -1.5l-10.7 5.6l-11.5 6.8l-9.5 6.6l-19.5 5.6l-1.8 -3.3l12.5 -9.2l11.1 -6.2l12.1 -11l14.1 -2.3l5.7 -8.4l15.7 -12.4l2.6 -4.2l8.4 -7.4l1.9 -16.3l5.8 -12.9l-13.1 6.6l-3.7 -3.7l-6.1 7.9l-7.4 -11.1l-3.1 7.9l-4.3 -11l-11.4 8.8l-6.9 0l-1 -13.1l2 -8.3l-7.3 -8l-14.8 4.3l-9.6 -10.6l-7.8 -5.6l0 -13.2l-8.8 -10.1l4.4 -13.8l9.3 -13.7l4 -12.8l9.3 -1.8l7.8 4l9.2 -12.2l8.2 2.2l8.7 -8l-2.2 -11.8l-6.3 -4.7l8.4 -10.3l-7 0.3l-12.1 5.8l-3.4 5.8l-9 -5.8l-16.1 3l-16.6 -6.4l-4.8 -10.8l-14.4 -15.8l16 -11.7l25.4 -13.8l9.3 0l-1.6 14.1l24 -1l-9.2 -17.7l-14 -11.1l-8 -14.7l-11 -12.9l-15.6 -9.7l6.4 -16.3l20.2 -1l14.3 -14.6l2.7 -15.9l11.6 -15.9l11.1 -3.9l21.6 -15.2l10.5 2.3l17.4 -18.7l17.3 7.4l8.2 15.7l5.1 -6.7l19.2 2.1l-0.7 7.9l17.4 5.8l11.6 -3.4l24 10.7l21.9 3.2l8.7 4.3l15.2 -5.4l17.2 10l12.4 4.6l21.2 7.8l17.9 15.5l11.9 2.9l10 -13.3l13.7 -10.1l17 3.9l17 -14.3l18.6 -8.4l7.9 13.8l8.4 -7.8l2.6 -15.8l7.8 3.6l19.3 29.8l15.1 -22.4l1.6 24.9l13.9 -5.2l4.3 -9.6l13.8 1.9l17.4 13.7l26.6 11.7l15.7 5.4l11.2 -2.1l15.3 15.9l-16 15.2l20.6 6.5l30.7 -3.6l9.6 -5.3l12.2 18l12.3 -15.2l-11.5 -12.9l7.3 -10.6l13.8 -1.5l9.2 -3.1l9.1 7.5l11.5 16.7l12.7 -2.4l20.1 13.6l17.6 -4.8l16.6 0.7l-1.3 -18.9l10.1 -5.4l17.7 10.4l-0.1 28.5l7.2 -23.9l9.2 0.8l5.1 -31.3l-12.2 -19.9l-13.2 -13.4l0.9 -37.9l13.4 -26.2l15 5.9l11.5 15.9l15.5 38.9l-10.1 16.3l21.2 6.6zM749 804.2l-5.7 18.1l25.4 -11.7l15.8 19.3l12.8 -19.5l10.4 12.6l9.3 36.4l5.8 -15.1l-8.1 -38.9l10 -5.8l11.3 6.3l12.7 15.6l7.2 36.2l3.5 25.1l19.1 17.1l20.6 15.9l-1.3 14.6l-18.7 2.6l7.3 12.4l-3.8 11.6l-20.6 -5l-19.6 -8.6l-13.2 2l-21.4 10.7l-33.7 5.5l-15.3 2.2l-6.2 -14.9l-15.6 -8.7l-10 3.6l-14.1 -25.8l7.6 -3.5l17.6 -5.7l16 1.4l14.8 -5.8l-21.9 -8l-24.4 2.7l-16.1 -0.7l-6 -12.6l26.4 -14.1l-17.5 0.5l-19.9 -9.4l9.5 -27.5l7.9 -15.1l30.5 -23.6l11.6 7.6zM859 792.3l-10 25.8l-17.7 -27.3l3.8 -5.7l15.3 -1.6l8.6 8.8zM1179.4 804.9l1 10.7l-12.1 -1.1l-12.2 -0.9l-12.5 5.3l-3.3 -2.4l-12.5 -20.7l0.5 -14.4l5.4 -2.7l26.1 4.3l19.6 21.9zM1063.1 802.7l9 24.1l10.5 -31.3l28.8 -16.5l19.6 40.8l-1.8 24.7l22.6 -10.9l10.7 -15.1l25.3 19.2l15.7 17.6l1.4 15.7l21.1 -8.1l11.9 22.5l27.4 13.6l10 13.6l10.7 30.7l-20.9 14.7l26.8 20.2l18.1 6.7l16.4 27.2l17.9 1.9l-3.6 20l-19.9 32l-14 -11.6l-17.9 -26.8l-14.7 3.5l-1.5 16l12 15.9l15.4 12.4l4.7 7l7.4 25.5l-3.9 18.1l-14.4 -6.7l-28.5 -20.4l16.1 21.9l11.8 14.9l1.9 8.5l-30.9 -9.7l-24.4 -14.4l-13.8 -12.2l4 -7.3l-17 -13.3l-16.6 -12.7l0.2 7.6l-32.9 4.2l-9.6 -9.1l7.5 -19.7l21.4 -0.5l23.4 -3.5l-3.8 -9.9l4 -13.9l14.7 -28.2l-3.2 -13.1l-4.3 -10.4l-17.4 -14.9l-23.1 -10.7l7.3 -8l-12.1 -20.2l-10 -1.9l-9 -11.3l-6.1 9.9l-20.6 4.2l-41.4 -7.4l-24.1 -9.8l-18.4 -5.1l-9.5 -12l11.9 -16l-16.1 -0.1l-3.6 -36.8l8.7 -34.2l11.7 -16.2l29.4 -10.8l-8.4 25.9zM906.2 775.2l13.5 8.6l20.3 -5.2l3 11.8l-10.6 18.9l17.2 16.5l-2.1 33.3l-18.6 13.9l-11 -3l-7.8 -13.7l-28.3 -28.6l0.2 -12.2l23.2 4.7l-12.5 -25.5l13.5 -19.5zM3681.9 800.6l-17.3 0.2l-23.3 -4.4l-2 -2.1l10.8 -15.9l14.3 -3.7l16.1 15.5l1.4 10.4zM987.6 817.7l-12.2 28.1l-13 -1.3l-7 -33.3l0.1 -19.6l6 -17.1l11.3 -11.3l23.7 1.4l21.7 10.1l-17 35.5l-13.6 7.5zM677.4 868.5l-29.9 17.5l-6 -15.4l-26.3 -19l3.8 -12.1l9 -31.5l9.8 -26.1l-11.1 -25.3l38.5 -6.6l16.2 8.8l29.1 2.3l11 12l12.2 17.1l-14.3 10l-27.9 27.1l-14.1 26.1l0 15.1zM3763 722.5l-13.2 17.3l-18.1 -3.9l-21.2 -17.3l2.7 -14.6l21.2 6.8l28.6 11.7zM982.9 727.1l-6.2 16.8l-16.5 -3.2l-13.8 -11.3l6.1 -20l16.3 -12.3l9.9 16l4.2 14zM3698.8 701l-9 33.1l-41.9 -1.2l-18.9 10.2l-22.5 -28.5l6.1 -31.5l15 -8.8l30 2.1l41.2 24.6zM927.3 646.1l8.7 22.5l0.4 24.1l-5.2 33.5l-18.8 4.5l-12.2 -7l0.2 -26.3l-18.6 3.6l-0.8 -36.3l12.3 1.5l17.1 -16.6l16 2.9l0.9 -6.4zM816.8 671.2l4.5 16.8l10.1 -7.9l11.9 2.1l2 22.6l-6.9 21.2l-38.5 6.8l-28.7 18.6l-17.4 1l-1.4 -14l23.6 -19.3l-51.4 5.2l-15.9 -8l15.5 -45l10.8 -13.4l32 16.1l20.2 27.6l19.8 3.5l-16.2 -44.9l10.4 -17.8l11.7 5.7l3.9 23.1zM2702.6 892.3l-6.7 3l-37.2 -4.5l-3 -15.5l-20.6 -9.5l-1.6 -19.6l11.6 -8l-0.4 -20.6l22.6 -33.6l-10.5 -5l27.3 -36.6l-3.1 -19.7l25.4 -23.8l37.6 -30.1l37.9 -9l19.4 -18.3l22.2 -6.4l7.9 19.5l-7.7 15.1l-40.3 23.3l-34.7 21.7l-35.4 41.2l-16.9 39.9l-17.8 37.1l2.3 30.6l21.7 28.8zM970.7 627l12.6 16.2l22.4 -0.1l9.9 16.1l-2.6 18.1l13 10.6l7.3 10.9l15.3 2l16.6 3.9l18.1 -9.9l23.2 -4l18.4 3.3l12.2 17.2l2.6 18.3l-7.1 11.5l-17 9.2l-14.5 -5.2l-32.7 6.5l-23.3 0.8l-18.4 -5.2l-30.3 -13.9l-3.9 -24.3l-1.4 -22.8l-11.4 -20.7l-23.5 -5.8l-13.2 -15.2l4.3 -20.7l23.4 3.2zM725.9 598.5l-1.6 39.7l-8.7 17.2l-10.6 2.4l-21.2 20.4l-18.2 7.2l-15.4 -10.2l19.3 -36.4l23.3 -33.3l17.5 0.8l15.6 -7.8zM980.3 605.2l-5.2 1.5l-21.3 -3.4l-3 -14.9l22.9 0.8l8 9.9l-1.4 6.1zM794.3 595.8l-21.2 15.1l-16.8 -17l9.1 -17.3l16.7 -5.6l16 8.6l-3.8 16.2zM2329.3 587.4l-25.4 21.7l-20.1 -12.3l7.9 -13.8l-6.9 -17.7l23.6 -11.3l4.5 21l16.4 12.4zM800.3 545.7l-13.9 11.1l-18.9 -0.1l0.2 -8.1l11.7 -17.4l6.1 2.7l14.8 11.8zM957.7 576.3l-16.9 11.3l-9.2 -12.8l-4.9 -20.9l-0.9 -24l14.7 2.4l6.7 3.8l13.6 20l-3.1 20.2zM909.5 561.4l4.4 23.1l-18.5 -6.1l-18.7 -18.1l-25.4 -2l11 -17l-13.7 -14.1l-0.9 -23.2l22.4 8.4l30.7 21.7l8.7 27.3zM3243.5 562.4l-64.1 21.3l20.8 -75.5l9.3 -6.9l8.6 4l28.8 33.9l-3.4 23.2zM2255.6 479.1l37.5 45.8l-28.6 23l-6.4 40.9l-9.9 10.1l-5.4 42.7l-13.7 1.9l-24.5 -31.1l10.3 -18.7l-17 -15.6l-22.2 -48l-8.9 -47.9l31.1 -23.1l6.2 22.6l16.2 -0.9l4.3 -22.1l16.7 -2.2l14.3 22.6zM2337.5 432.6l22.4 23.5l-16.9 34.5l-33 7.4l-33.6 -10.3l-2 -17.6l-16.3 -1.2l-12.5 -30.3l35.2 -19.2l16.5 16.5l11.5 -20.7l28.7 17.4zM2629.8 422.9l-15.3 9.1l-10.2 5.2l-1.6 11l-13.3 11l-12.3 -15.7l6.5 -21.4l-25.3 -2.1l22.2 -12.7l17.3 -1l2.3 19l6.5 -16.8l10.7 -11.8l16.9 15.6l-4.4 10.6zM3185.1 529.4l-24.8 7.2l-31.7 -17l-18.9 -23.3l-8.8 -45.9l-15.5 -13.3l29.6 -48.1l24.6 -16.6l22.1 36.5l26.2 65.2l-2.8 55.3zM1057.9 481.8l13.7 20.1l-15.6 18l-21 43.6l-20.2 4l-23.5 -7.2l-12.3 -23.3l0.2 -21.5l9 -16.3l-20.8 0.5l-12.5 -20.8l-7.2 -29.6l7.9 -30.1l7.8 -21.6l11.7 -5.2l-5 -16.8l26.5 -3.7l14.5 38.7l19.2 15l18.6 13l9 43.2zM1268.6 216.4l30.4 7.5l24.5 11.8l20.8 24.6l-0.5 23.2l-27.8 36.2l-27.5 16.1l-10.3 17.6l24.8 -0.4l-26.9 45.1l-18.5 20l-19.5 54.7l-23.5 10.6l-7.2 12.7l-34.5 6.7l15.7 7.6l-7.8 10.7l9.4 28.9l-10.8 19.3l-17.6 15.5l-5.4 21l-15.9 15.5l1.6 11.5l19.5 -1.9l0.2 12.2l-30.4 29.3l-29.7 -13.3l-33.5 7.4l-16.9 -5.8l-21.5 -2.5l-1.4 -23.8l21 -11.5l-5.6 -38.1l7 -3.8l30.4 23.2l-15.6 -34.7l-18.4 -10.7l9.2 -22.3l20.2 -14l3.2 -21.2l-16.1 -24.5l-4.8 -33.7l31.1 3l9 7.2l17.7 -24.7l-25.6 -7.9l-39.8 4.4l-20.1 -23.9l-9.5 -29.6l-13.3 -22.3l-2.5 -27l17 -15.5l13.2 -2.7l22.4 -13.6l16.7 -32.3l14.1 4.5l12.3 24.4l8.6 -47.7l15.1 -14.9l20.4 -10.4l34.7 -3.8l6.1 10.1l32.9 -16.2l24.6 6.2l24.6 6zM1739.7 176l71.1 75.5l-21 33.7l-43.5 3.7l-61.3 8.3l5.8 14.8l40.3 -9.1l34.2 28.1l22.1 -24.9l9.5 29l-12.5 44.6l29 -28.2l55.2 -30.6l34.1 15.4l6.4 33l-46.4 51.4l-6.4 15.8l-36.4 11.6l26.3 3.2l-13.2 46.7l-9.2 38.9l0.4 62l13.6 33.9l-17.8 2l-18.7 15.8l21 25.5l2.7 39.1l-12.2 4.2l14.8 37.1l-25.3 3l13.2 16.8l-3.7 14.3l-16.1 6.1l-15.8 0.1l14.2 26.3l0.2 16.8l-22.5 -15.5l-5.9 10.1l15.4 9.3l14.9 22.2l4.3 28.3l-20.3 6.6l-8.7 -13.3l-14.1 -20.3l3.9 23.9l-13.2 17.9l30 1.4l15.6 1.8l-30.5 28.6l-30.9 24.9l-33.3 10.6l-12.5 0.1l-11.8 11.7l-15.8 31.1l-24.5 19.8l-7.9 1.1l-15.1 6.9l-16.4 6.4l-9.7 16.7l-0.2 18.6l-5.7 16.9l-18.6 20.1l4.6 19.1l-5.1 19.7l-5.9 22.6l-16 1.4l-16.8 -18.8l-22.7 -0.1l-11.1 -12.9l-7.6 -23.6l-19.7 -31.2l-5.8 -16.9l-1.5 -23.9l-15.7 -25.5l4.1 -21l-7.7 -10.2l11.3 -35.2l17.1 -11.6l4.5 -13.2l2.4 -25.4l-13 11.6l-6.2 4.8l-10.2 4.6l-14 -10.6l-0.7 -22.5l4.4 -18.2l10.6 -0.5l23.2 9.2l-19.6 -22.1l-10.2 -12.2l-11.3 5l-9.5 -8.9l12.7 -34.5l-6.9 -14.3l-9 -27.4l-13.7 -44.3l-14.5 -17l0.1 -18.7l-30.5 -27.2l-24.2 -3.5l-30.4 2l-27.7 3.5l-13.2 -15.2l-19.8 -31.1l29.9 -16.2l22.9 -2.7l-48.7 -13.7l-25.7 -22l1.6 -21.7l43.1 -27.9l41.7 -29.1l4.4 -22.8l-30.8 -23.5l10 -26.9l39.3 -50.1l16.6 -8l-4.7 -34.7l26.9 -21.3l35 -13.1l35 -0.7l12.4 25.6l30.2 -45.9l27.1 31.6l16 6.4l23.6 26l-27 -43.7l1.5 -36.9l38.2 -55.2l40 4.4l14.5 -36.4l40.2 -9.8l90.9 12.7z","borders110m":"M2506.7 2166l-9.1 6.7l-12.4 4.5l-6.8 -0.2l-4.1 3.5l-7.9 0.3l-3 1.5l-13.6 -3.3l-8.6 1l-3.2 -15.8l-3.8 -5.4l-2.3 -3.2l-11.2 -2.1l-6.4 -3.5l-7.3 -1.9l-4.5 -1.9l-4.8 -3l-6.1 -14.4l-6.6 -6.4l-2.3 -6.7l1.2 -5.9l-2.1 -10.5l4.7 -0.6l4.2 -4.1l4.4 -6l2.8 -2.4l-0.1 -3.7l-2.5 -2.5l-0.6 -4.5l3.2 -1.5l0.7 -6.7l-4.5 -6.4l4 -1.4l12.5 0.2l23.1 -0.9l2 1.3l41.2 23.2l0.8 6.6l16.3 11.4M1854.4 1798.4l0.2 0l25.6 -1l1.3 -4.4l4.7 -5.5l3.8 -17.1l15.8 -13.4l5.3 -15.9l3.6 -1l3.7 -9.9l9.6 -1.3l4.1 1.6l5.1 0l3.7 -2.9l7.1 -0.4l-0.3 -6.9l1.7 0l0 0.9l-0.2 2.5l-0.1 19.3l-37.3 -0.7l0.4 32l-10.7 1.2l-2.8 6.3l2.2 17.7l-44.6 0l-2.4 4M562.8 1299.5l6.3 -9.6l-0.3 -12.7l-19.4 -13.1l-11.6 -23.9l-7.1 -15.4l-10.4 -9.8l-7.7 -9.1l-6 -11.6l-11.4 7.3l-11.1 12.4l-10.1 -14.6l-8 -9.9l-11.1 -6.4l-11.1 -0.6l0 -144l0.1 -112.3M1284.1 1471.2l-7.4 -9.1l0 -22.5l-5 -4.9l-7.7 2.9l-3.8 -4.4l-8.7 12.6l-3.4 12.8l-4.1 7.4l-4.8 2.5l-3.6 0.8l-1.2 4l-20.9 0l-17.3 0.1l-5.2 3l-12 11.5l-1.4 1.2l-3.6 6.2l-10.5 -0.1l-11.2 0.1l-5.1 2.5l1.8 3l1 4.8l-0.2 1.6l-14.8 7.7l-11.7 2.4l-13.3 8.2l-2.8 0l-3.9 -2.4l-1.3 -2.2l0.3 -1.6l2.5 -5.4l5.3 -8.5l3.4 -9.2l-2.3 -13.8l-2.4 -14.6l-11.9 -7.6l1.4 -2.9l-1.7 -2l-3.1 0l-2.3 -2.6l-0.5 -3.9l-2.3 1.7l-3 -0.5l0.7 -1.7l-2.7 -1.6l-1.1 -4.4l-8.9 -5.3l-9.1 -5.6l-11.2 -6.6l-10.7 -6.1l-10.1 4.8l-3.7 0.2l-14.1 -4.5l-9.2 2.2l-11 -5.3l-11.6 -2.7l-8 -1l-3.5 -3l-2 -9.5l-3.8 0.1l-0.1 6.7l-23.5 0l-39 0l-38.7 0l-34.1 0l-34.1 0l-33.6 0l-34.7 0l-11.2 0l-33.7 0l-32.3 0M942.7 1743.1l-4.4 0.4l-8 -2.8l-8.9 -3.9l-3.2 -6l-2.5 -9l-6.7 -7.3l-4 -7.6l-5.7 -8.9l-8 -5.2l-9.3 0.2l-7.2 10.4l-9.4 -3.9l-5.9 -4l-2.8 -7.2l-3.8 -6.9l-6.7 -5.8l-5.9 -4.2l-4.1 -4.8l-19.7 0l0 5.6l-9.1 0l-22.6 0l-26 -9.4l-17.1 -6.5l1 -2.7l-14.4 1.5l-13 1.1M2606.7 1450.6l-5.8 -2.6l1.2 -8.6l-7.3 -11.2l-8.5 0.5l-9.6 -11.6l6.6 -13.1l-3.4 -3.5l9.1 -19.4l11.7 10.2l1.4 -12.9l23.5 -19.8l17.8 -0.4l25 12.6l13.5 7.3l12.1 -7.6l18 -0.4l14.6 9.3l3.3 -5.3l16 0.8l2.8 -8.6l-18.4 -12.6l10.9 -9l-2.1 -5.2l10.9 -4.8l-8.2 -13.1l5.2 -6.6l42.6 -6.7l5.5 -4.9l28.5 -7.2l10.2 -8.3l20.5 4.3l3.6 20.4l11.9 -4.8l14.6 6.7l-1 10.5l10.9 -1.1l28.6 -18.3l-4.2 6.1l14.5 14.9l25.4 47.1l6.1 -9.5l15.7 10.4l16.3 -4.6l6.3 3.3l5.5 10.3l7.9 3.5l4.9 7.5l14.6 -2.4l6.1 10.7l-8.7 11.5l-9.4 1.7l-0.6 17l-6.3 7.5l-22.6 -5.4l-8.2 29.5l-5.8 3.6l-22.6 6.5l10.3 27.5l-7.8 4l0.9 8.8l-7 -2.2l-5.7 -5.6l-16.9 -1.6l-18.9 -0.4l-4.1 1.7l-16.2 -6.6l-6.5 3.2l-1.8 9.2l-18.7 -5.3l-7.5 2.2l-2.5 6.7l-6.5 2.9l-15.1 10.6l-4.9 10.8l-4.3 0.1l-3.1 -7.2l-14.4 -0.4l-2.4 -12.5l-5.5 -0.1l0.9 -15.5l-13.7 -11.4l-19.5 1.2l-13.3 2.3l-10.9 -14.3l-9.3 -6l-17.6 -11.5l-2.2 -1.4l-29.3 9.5l0.5 57.5l-5.8 0.8l-8 -12l-7.7 -4.3l-12.9 3.2l-5.1 5.1M2855.4 1516.4l3.4 1.5l-9.6 9.9l8.4 5.7l8.1 -3.7l13.5 7.9l-14.6 10.8l-8.6 -1.5l-4.7 0.4l-1.6 -4.1l2.3 -7l-15.2 3.5l-3.6 9.6l-5.4 8.2l-9.5 -0.7l-3 6.5l8.4 3.4l2.4 10.9l-6.3 14.5l-8.6 -3l-6.4 -0.1l0.3 -8.8l-15.1 -6.2l-11.9 -7.1l-7.4 -6.9l-13 -10.2l-5.6 -15.5l-3.8 -2.7l-12.3 0.7l-4.4 -3.1l-1.2 -12.2l-15.3 -8.2l-9.6 9l-9.7 5.3l1.8 7.6l-12.8 0.2M3652.6 2152.2l-0.1 -37.4l-0.2 -37.2M3469.9 2149.6l1.1 2.3l0.2 3.5M3295.7 2025.2l1.9 7.6l7.8 6.4l7.4 -2.3l7.2 0.8l6.6 -5.7l5.5 -1.1l10.8 3.2l9.2 -2.4l5.9 -15.8l4.4 -4l3.9 -12.9l13.1 0l9.8 1.9M1286.2 2798.4l-6.9 -0.5l-12.2 -0.1l0 -42.9M1267.8 2748.6l-10.5 -2.9l-27.5 -2.5l-4.8 -10.7l0.3 -13.6l-7.6 1.2l-4 -6.5l-1 -18.7l8.7 -7.7l3.6 -10.9l-1.3 -8.6l6.1 -14.3l4.1 -21.8l-1.2 -9.5l5 -3l-1.3 -6l-5.3 -3.2l3.8 -6.6l-5.1 -6l-2.7 -17.9l4.6 -3.1l-1.9 -18.5l2.6 -15.3l3.1 -13.1l6.8 -5.3l-3.5 -14.1l0 -13.1l8.6 -9.3l-0.3 -11.7l6.5 -13.5l0.1 -12.6l-3 -2.4l-5.2 -23.3l7 -13.6l-1.1 -12.7l4.1 -11.8l7.4 -12.1l8.1 -7.9l-3.4 -5l2.3 -4.1l-0.3 -21l12.3 -6.2l4 -12.9l-1.4 -3.1l9.4 -11.1l14.9 3l6.7 8.9l4.5 -9.9l12.9 0.5l1.9 2.7l20.9 20.1l9.3 1.9l13.9 9.3l11.7 4.9l1.6 5.5l-11.1 19.3l11.4 3.5l12.8 2l9 -2.1l10.3 -9.8l1.9 -11.2l5.6 -2.4l5.7 7.3l-0.2 10.2l-9.6 7l-7.6 5.3l-12.9 12.5l-15.1 17.8l-2.9 10.6l-3 13.7l0.1 13.5l-2.5 3l-0.9 8.8M1247.3 2260.4l5.9 -3l3 -6.2l5.6 8.2l1.5 8.6l6 5.1l-3.6 11.7l6.1 13.7l4.5 16.9l8.2 -1.7M2397.7 2143.2l-4.4 -1.1l-15.3 1.9l-3.1 1.4l-3.2 7.3l2.5 5.1l-2 13.7l-1.4 11.6l3.1 2.1l7.9 4.5l3.2 -2.1l0.9 12.6l-8.7 -0.1l-4.7 -6.4l-4.2 -5l-8.7 -1.6l-2.5 -6.1l-7 3.7l-9.1 -1.7l-3.8 -5.2l-7.2 -1.1l-5.4 0.3l-0.6 -3.6l-3.9 -0.3l-5.2 -0.7l-7.1 1.7l-4.9 -0.3l-2.8 1.1l0.6 -13.8l-3.8 -4.2l-0.9 -7.1l1.7 -7l-2.3 -4.4l-0.2 -7.2l-13.8 0.1l1 -4.2l-5.8 0.1l-0.6 2l-7.1 0.4l-2.8 6.7l-1.7 2.9l-6.3 -1.6l-3.8 1.6l-7.5 0.9l-4.3 -6l-2.7 -3.7l-3.2 -6.9l-2.8 -8.5l-33.6 -0.2l-4 1.4l-3.3 -0.2l-4.7 1.5M2186.6 2114l2.9 -1.2l0.4 -5l1.8 -2.9l4.1 -2.4l3 1.1l3.9 -4.3l6.3 0.1l0.7 3.2l4.2 2l6.7 -7.1l6.6 -5.6l2.9 -3.7l-0.4 -9.3l5 -11.1l5.2 -5.8l7.5 -5.5l1.3 -3.7l0.3 -4.1l1.8 -4l-0.6 -6.4l1.4 -10.1l2.3 -7.1l3.4 -6.1l0.6 -6.9l1.1 -7.9l4.4 -5.8l6.1 -3.7l9.4 3.9l7.2 4.2l8.3 1.1l8.5 2.2l3.4 -6.9l1.6 -0.9l5.2 1.2l12.6 -5.7l4.5 2.4l3.7 -0.3l1.7 -2.8l4.3 -1l8.5 1.2l7.3 0.3l3.7 -1.2l7 9.4l5 1.4l3.1 -1.9l5.3 0.7l6.3 -2.4l2.7 4.9l10 7.5l-0.6 13.4l4.5 1.5l-3.6 4.1l-4.4 3l-4.4 5.9l-2.4 5.3l-0.6 9.1l-2.7 4.4l0 8.6l-3.3 3.1l-0.4 6.8l-1.6 0.9l-1.1 6.2l2.9 5.2l0.7 13.8M2521.2 2067.2l-6.8 -9.4l-0.1 -41.5l9.9 -12.9l3.1 -3.6l7.3 -0.2l10.1 -8.1l14.9 -0.5l32.1 -34.4l8 -9.6l5.1 -7l0 -6l0 -11.7l0 -4.8l0.1 -0.2M2433.7 2058.8l-0.1 -12.1l3.3 -4.6l5.6 -7.5l4.1 -8.3l-5 -13.1l-1.3 -5.7l-5.4 -7.9l7 -6.8l7.7 -7.5l5.9 1.9l0 6.4l3.9 3.7l7.9 0l14.5 9.7l3.5 0.1l2.7 -0.3l2.5 1.3l7.6 1l3.4 -4.8l10.4 -4.8l4.5 3.9l7.8 0M2485 1839.8l-5.7 6.8l-8.4 1.9l-3.6 3.7l-1.1 7.9l-4.9 17.3l1.2 4.7l-1.8 10.1l-4.6 11.5l-6.9 5.8l-4.9 8.9l-1.1 4.7l-5.4 3.3l-3.4 12l0.2 10.4l-0.2 -9l-1.6 -0.2l0.2 -5.7l-1.3 -4l-5.9 -4.6l-1.4 -8.3l1.4 -8.6l-5.2 -0.8l-0.8 2.6l-6.9 0.6l2.8 3.4l0.9 6.9l-6.2 6.4l-5.7 8.3l-5.9 1.2l-9.5 -6.7l-4.3 2.4l-1.2 3.3l-5.8 2.2l-0.4 2.4l-11.4 0l-1.5 -2.4l-8.2 -0.4l-4.1 2l-3.2 -1l-5.8 -6.7l-2 -3.2l-8.2 1.6l-3.1 5.3l-2.9 10.3l-3.9 2.2l-3.5 1.3l7.7 4.4l-8.6 -5l-4 -3.3l-0.7 -3.6l1.8 -4.8l0 -4.7l-6.6 -7.2l-1.2 -5l0.1 -2.8l-4.2 -3.4l-0.1 -6.8l-2.4 -4.5l-4 0.7l1.1 -4.3l3 -4.8l-1.3 -4.9l3.7 -3.6l-2.3 -2.7l3 -7.3l5.2 -8.7l9.8 0.8l-0.6 -47.3l0.1 -5.1l13.1 -0.1l0 -24.3l45.8 0l44.1 0l45.2 0M2308.2 1920.4l-7.2 2l-5.8 4.7l-8.3 12.6l-10.6 5.3l-11.1 -0.7l-3.2 1.1l1.2 4l-6 4.1l-4.8 4.4l-14.3 4.4l-2.8 -2.6l-1.9 -0.2l-2.2 3l-9.3 0.8l1.7 -3.1l-3.5 -7.9l-1.6 -4.8l-5 -1.9l-6.7 -6.8l2.4 -5.4l5.2 1.2l3.2 -0.9l6.4 0.2l-6.2 -10.6l0.4 -7.7l-0.7 -7.7l-4.6 -7.5l1.2 -5.5l-7.3 -0.2l0 -7.6l-4.7 -4.3l4.9 -15.5l14.5 -11.2l0.6 -15.5l4.4 -24.4l2.4 -5.2l-4.7 -4.2l-0.2 -3.9l-4.2 -3.1l-2.8 -19.1l11.5 -6.8l45.3 23.6l45.4 23.3M1232.1 1819.1l1 6.6l-0.9 4.6l-2.8 2.1l2.9 3.5l-0.2 3.3M2290 1291.8l11.9 3.4l5 3.2l-1.2 5.4l0.9 5l-20.9 0.3l-14 -2.2M3536 1517.1l-1.6 -2.7l-0.1 -7.8l5.8 -0.4l1.7 -18.6l-3 -13.7l9.7 -5.6l13.9 2.8l7.6 -15.8l3.9 -18.2l4.4 -6.1l6 -15.4l-18.8 5.1l-9.8 6.7l-17.4 0l-4.6 -16.1l-13.4 -12.3l-19.8 -5.6l-4.2 -17.5l-4 -11.1l-4.3 -7.9l-7 -18.7l-10 -7l-17 -5.6l-15.1 0.5l-14.2 3.4l-9.3 9.4l6.2 4.5l0.2 10.2l-6.4 5.9l-10.3 19.3l0.1 7.8l-16 11.1l-13.7 -6.6l-13.5 1.5l-6 -6l-6.8 -1.9l-16.7 12.5l-15 2.9l-10.4 4.3l-14.3 -2.8l-10.6 0.1l-6.9 -8.9l-11.1 -8.5l-11.5 -2.4l-14.3 2.4l-10.8 3.2l-16.1 -7.4l-2.2 -13.6l-13.4 -4.7l-10.3 -2.1l-12.8 -7.6l-11.8 19l4.7 10.5l-11.1 12.4l-16.5 -4.5l-11.3 -0.6l-7.6 -8.3l-11.9 -0.3l-9.9 -5.5l-17.3 8.4l-21.7 15.3l-12 3l-4.4 1.4M2600.8 1523.4l-6.8 6.2l-2 3.8l-5 -1l-7.8 -9.3l-3.2 -0.5l-7.2 -3.5l-3.4 -6.3l-10.7 -3.3l-6.9 2.5l-1.9 -2.9l-15.5 -7.5l-16.8 -2.5l-9.6 -2.7l-1.4 1.9M2482.9 1439l0.4 -7.5l5.8 -4.7l11 -1.2l1.8 -5.7l-2.5 -9.5l4.6 -9.1l-0.1 -5.1l-16.8 -5.8l-6.6 0.2l-7.1 -8.3l-8.7 2.8l-14.4 -6.2l0.2 -3.6l-4 -7.8l-9.1 -0.9l-1 -5.6l2.9 -3.8l-7.3 -10.4l-11.8 1.8l-3.4 -1l-2.9 4.2l-4.2 -0.7l-2.8 -12l-2.7 -6.2l2.2 -1.8l9.2 0.7l4.4 -4.2l-3.3 -5.1l-7.7 -3.4l0.7 -3.5l-4.6 -3.5l-7.2 -12.8l2.5 -5.4l-1.1 -9.3l-11.1 -4.9l-6 2.4l-1.6 -5l-12 -5.1l-3.7 -12.1l-1 -10.2l-5.4 -4.8l4.9 -6.8l-3.4 -20.1l8.1 -12.8l-1.7 -3.9M2367.4 1177.9l24.3 -30.1l10.6 -14l4.3 -12.6l-16.8 -17.3l4.6 -16.8l-10.3 -19.8l7.7 -23.4l-13.2 -32.3l10.5 -22.3l-17.5 -20.2l1.7 -22l9.2 -2.9l19.4 -13M2428.4 1457.7l3 -4.1l8.1 3.5l3.7 0.7l1.4 3.2l1.8 0.5M2373.3 947.1l4.8 -22.7l-14.6 -13.2l-17.6 11.3l-5.6 23.7l-10.9 14l-12.2 -7.6l-14.8 1.6l-12.7 -16.9l-6.8 8.5l-7.1 1.3l-1.6 20.7l-21.5 -5l-3 17.1l-10.9 -0.1l-7.5 21.3l-11.4 32l-17.7 38.6l4.2 9l-4 10.4l-11.3 -0.4l-7.3 24l0.7 32.6l7.2 12.2l-3.8 27.3l-9.4 15.5l-5 12.8M2234 2387.5l5.4 -6.4l4.5 3.6l1.9 5.5l5.1 0.9l7.2 2.5l6.1 -0.9l10.2 -6.7l0 -47l3 1.9l6.8 12l-1.1 7.7l2.6 4.5l8.1 -1.3l5.7 -5.7l5.4 -3.8l2.8 -6.1l5.5 -2.9l4.8 1.5l5.5 3.6l9.2 0.6l7.3 -3l1.2 -3.9l1.9 -6l6.3 -1l3.4 -4.7l3.8 -8.3l10.2 -9.2l16.1 -9.1l4.6 0.2l5.5 2l3.8 -1.4l6.1 1.2l5.4 17.4l3 8.8l-2 14l0.9 4.5l-5.7 -2.3l-3.3 0.9l-1 3.7l-3.2 4.8l0.1 4.4l6.8 6.9l6.7 -1.4l2.3 -5.7l8.6 0.2M2377.7 2392.4l-4.9 -4l-5.4 2.7l-6.2 5.1l-6 8.3l8.5 10.1l4.1 -1.3l2.1 -4.2l6.3 -2.1l2 -4.3l3.4 -6.3l-3.9 -4M1043.3 1833.8l-2.1 0.1l-4.1 7.3l-2.1 -1.5l-1.3 0.6l0.1 1.7l-10.6 -0.1l-10.6 0l0 6.7l-5.1 0.1l4.2 4l4.2 2.7l1.3 2.6l1.8 0.7l-0.3 4l-14.6 0.1l-5.4 9.6l1.6 2.2l-1.4 2.7l-0.2 3.5M1392.4 2408.9l7.3 -1.4l11.5 10.3l4.2 -0.5l11.7 8.6l8.9 7.4l6.6 9.2l-5 6.4l3.1 7.7M1426.5 2351.2l2.2 -7.2l1.6 -7.5l0 -6.8l-4.1 -2.3l-4.3 2l-4.2 -0.5l-1.4 -4.8l-1 -11.3l-2.2 -3.7l-7.6 -3.4l-4.7 2.5l-12 -2.4l0.7 -16.6l-3.3 -6.7l3.5 -2.5l-1.1 -6.9l3.2 -5.3l2 -9.5l-2.7 -7.4l-6.2 -3.3l-1.2 -4.7l1.7 -6.9l-21.9 -0.5l-4.4 -13.7l3.4 -0.2l-0.2 -5.1l-2.2 -3.4l-0.5 -6.8l-6.6 -3.5l-7.2 0.1l-4.7 -3.4l-7.7 -2.3l-4.4 -4.3l-12.8 -2l-12.3 -10.4l0.9 -7.8l-1.4 -4.4l1.2 -8.7l-14.9 2l-6 4.3l-10 4.7l-2.5 3.5l-5.9 0.3l-8.4 -1l-6.4 2l-5.2 -1.4l0.8 -17.5l-9.4 6.8l-10 -0.3l-4.3 -6.2l-7.6 -0.6l2.5 -5l-6.4 -7l-4.7 -10.3l3 -2.1l0 -4.9l6.9 -3.3l-1.2 -6.2l2.9 -4l0.9 -5.3l13 -7.8l9.3 -2.2l1.5 -1.7l10.3 0.6l5.1 -31.3l0.2 -4.9l-1.7 -6.5l-5.1 -4.2l0.1 -8.3l6.4 -1.8l2.3 1.1l0.3 -4.3l-6.6 -1.2l-0.2 -7.1l22.2 0.2l3.8 -3.9l3.1 3.6l2.3 6.7l2.1 -1.4l6.3 6.1l8.8 -0.8l2.2 -3.5l8.5 -2.6l4.7 -1.9l1.3 -4.8l8.1 -3.2l-0.6 -2.4l-9.6 -1l-1.6 -7.2l0.4 -7.6l-5.1 -3l2.2 -1l8.4 1.4l9 2.9l3.3 -2.7l8.2 -1.8l12.7 -4.3l4.2 -4.3l-1.5 -3.2l5.9 -0.5l2.6 2.6l-1.4 5l3.9 1.7l2.6 5.3l-3.2 4l-1.8 9.7l2.9 5.8l0.8 5.3l7.1 5.3l5.6 0.6l1.2 -2.3l3.6 -0.4l5.2 -2.1l3.6 -3l6.4 1l2.7 -0.4l6.2 0.9l1 -2.3l-1.9 -2.3l1.2 -3.3l4.6 1l5.3 -1.1l6.5 2.4l5 2.3l3.5 -3.1l2.6 0.5l1.5 3.2l5.5 -0.8l4.3 -4.3l3.5 -8.4l6.7 -10.4M1386.2 2282.5l-0.2 -3.8l-10.6 -6.1l-10.6 -0.2l-19.8 3.5l-5.4 10.6l-0.3 6.6l-4.5 14.7M1256.2 2251.2l7.2 -12.8l-4.9 -10l2.6 -3.9l-2 -4.4l4.4 -5.9l0.3 -10l0.5 -8.2l2.4 -3.9l-9.8 -18.7M1134.3 2086.8l1.4 4.7l-3.3 2.7l0.4 4.2l4.6 -0.9l4.7 1.2l4.7 5.8l6.4 -4.7l2.2 -7.7l7 -9.9l13.7 -4.5l12.4 -11.9l3.5 -7.4l-1.6 -8.7l3.1 -1.1l7.5 5.4l3.6 5.4l5.3 2.9l6.7 12l8.5 1.4l6.3 -3l4.1 2l6.8 -1l8.7 5.3l-7.3 11.6l3.4 0.3l5.7 6.1M1190.4 2049.7l-4.8 -2.7l-5.7 -3.7l-3.2 1.8l-9.6 -1.6l-2.8 -4.9l-2.1 0.2l-11.4 -6.5M1161.9 1965.6l1.5 -5.6l3.6 0.8l2.1 -3.4l-2.6 -6.7l1.4 -1.7M1236.4 1913.1l-7.3 1.9l-2.9 5.8l-4.4 3.3l-3.3 4.3l-1.4 8.3l-3.2 6.7l5.9 0.8l1.5 5.3l2.5 2.5l0.9 4.6l-1.4 4.3l0.4 2.4l2.9 0.9l2.7 4.1l14.6 -1.1l6.6 1.4l8 9.9l4.6 -1.3l8.2 0.7l6.5 -1.4l4 2l-2 6.2l-2.6 3.8l-0.9 8.2l2.3 7.6l3.3 3.4l0.3 2.5l-5.7 5.7l4.1 2.5l3 4l3.5 11.3M1104 1954.1l0.6 -2.3l1 -2.3l-0.4 -2.1l1.6 -1.4l-2.3 -1.7l-0.1 -4.6l4.4 -1.1M1072.8 1921l1.7 -1.4l7.5 3l2.6 -1.5l3.6 1l1.9 2.4l3.4 0.7l2.7 -2.4M1054.5 1899l3.5 -0.5l1.5 -2.7l1.7 -0.1l-0.3 -5.7l2.7 -0.3l2.4 0.1l2.4 -3.2l3.4 2.4l1.2 -1.4l2 -1.4l4 -3.3l0.2 -2.4l1.1 0.1l1.5 -2.8l1.2 -0.3l1.9 1.8l2.3 0.5l2.5 -1.5l2.8 0l4 -1.5l1.6 -1.7l3.9 0.3M1049.1 1894.3l0.8 -4.7l-1.6 -1.2l-2.3 -0.9l-5 1.4l-0.4 -1.6l-3.4 -1.8l-2.5 -2.4l-3.4 -1l2.4 -3l-0.9 -2.3l0.8 -2.2l5.4 -3.3l5.2 -4.5M1022.9 1890.2l0.4 -1.7l3.9 -3l2.1 -1.3l-0.6 -1.3l2.6 -0.8M1033.8 1842l-0.1 9.5l-0.9 13.4l3.4 0M1368.1 1952.5l-9 6.7l-1 4.2l3.9 4.3l-2.9 2.1l-7 1.8l0.2 5.3l-3 3.2l7.7 8.7M1397.8 1979.9l-1.8 10.3l-7 3l0.7 2.7l-2.1 5.9l5 8.2l3.7 0.1l1.5 6.4l6.9 9.9M1434.1 1982.4l-5.9 9.8l0.9 7.8l4.4 6.8l-2 4.9l-1 5.2l-2.9 4.8M2076.6 1368.6l1.6 6.3l5.3 0.3l5.3 7.2l8 8.4l5.8 -1.4l10 8l2.5 1.6l3.3 -0.4l5.4 4.6l16.3 3.2l-5.7 11.7l-1.4 12.2l-3.2 2.8l-5.1 -1.5l0.3 4.3l-8.3 9.3l-0.2 7.5l5.5 -2.6l3.8 7.3l-0.4 4.6l3.4 6.1l-4 4.9l2.9 12.4l6.2 2l-1.3 6.8M2082 1513.2l-13.2 2l-12.8 -6.9l-4.2 3.3l-20.9 -7.1l-4.5 -6M2382.9 2305.8l-7.3 -5.5l-8.8 -1.9l-3.3 -7.7l0 -4.3l-4.9 -1.3l-12.9 -13.3l-3.6 -7l-2.3 -2.1l-4.4 -9.6l12.8 1.3l3.7 1.4l3.8 -0.3l6.3 -7.7l9.9 -9.8l4.1 -0.9l1.3 -4.1l6.6 -4.7l8.6 -1.7l0.7 4.4l9.5 -0.2l5.2 2.5l2.5 2.9l5.4 0.9l5.9 3.8l0 15.1l-2.2 8.3l-0.5 9l1.9 3.6l-1.3 7.1l-1.7 1.1l-3 8.8l-12 13.9M2274.4 2339l0 -36.2l11.2 -0.4l0.3 -43.1l8.5 -0.4l17.5 -4.2l4.4 4.9l7.2 -4.7l3.5 0l6.4 -2.7l2 0.9M2181.5 2247.9l5.5 -2.3l6.8 -2l7.4 0.4l6.8 5.4l1.7 -0.9l46.1 -0.5l7.9 5.7l27.5 1.7l20.9 -4.9l9.4 -2.7l7.3 0.7l4.5 2.7l0.1 1M1860.7 1861.9l3.9 -3.8l5.7 1.1l5.5 -2.6l6.3 -0.1l5.5 3.4l7.5 3.2l6.9 8.7l7.5 8.1l0.6 7.3l2.2 6.7l4.2 3.2l1 4.6l-0.5 3.6l-1.7 0.7l-6.1 -1l-0.9 1.3l-2.5 0.3l-8.2 -2.9l-5.5 -0.1l-21 -0.5l-3.1 1.4l-3.7 -0.4l-6 1.9M1856.4 1897l10.3 0.3l2.8 -1.7l2 -0.1l4.2 -2.6l4.9 2.4l5 0.2l4.9 -2.6l-2.3 -3.4l-3.8 2l-3.5 -0.1l-4.5 -2.8l-3.6 0.1l-2.6 2.8l-12.4 0.3M1909.5 1879.9l3.8 -2.2l2 -6.9l3.6 -0.3l7.9 3.3l6.4 -2.3l4.4 0.7l1.8 -2.6l45.6 -0.2l2.5 -8.2l-1.9 -1.5l-5.5 -51.8l-5.5 -53.3l17.4 -0.2l38.4 27.1l38.3 26.8l2.7 5.7l7.1 3.4l5.3 2l0.1 7.7l12.7 -1.2l0 27.5l-6.2 8l-1 7.2l-10.1 1.9l-15.6 1l-4.1 4.2l-7.3 0.5l-7.3 0l-2.9 -2.2l-6.2 1.6l-10.7 4.9l-2.1 3.7l-8.9 5.3l-1.5 3l-4.8 2.4l-5.5 -1.6l-3.1 2.8l-1.7 8l-9 9.7l0.3 3.9l-3.1 4.9l0.7 6.8l-4.7 1.7l-2.6 1.4l-1.8 -4.9l-3.3 1.3l-1.9 -0.2l-2.1 3.3l-8.8 -0.1l-3.2 -1.7l-1.5 1.1l-3.4 -3.4l0.6 -3.4l-1.5 -1.4l-2.4 1.2l0.5 -3.8l2.3 -3l-4.7 -4.9l-1.3 -3.2l-2.6 -2.5l-2.2 -0.3l-2.8 1.6l-3.6 1.6l-3.2 2.5l-4.8 -1l-3.2 -2.9l-1.9 -0.4l-3 1.5l-1.8 0.1l-0.6 -4.3M1949.2 1723.7l42.8 30.7M2069.2 1978l-2.8 -7.9l0.5 -26.4l-2.2 -2.4l-0.5 -5.6l-3.9 -4.1l-3.5 -3.4l1.4 -6.1l4 -1.3l2.2 -5.1l5.6 -1.1l2.5 -3.4l3.8 -3.5l4.1 0l8.7 6.7l-0.4 3.9l2.5 6.8l-2.2 4.7l1.2 3.1l-5.6 7.2l-3.5 3.5l-2.1 7.2l0.3 7.4l-0.7 18.4M2212.9 1900.4l-3.2 0.7l-0.3 3.7l-2.2 0.3l-7.7 -12.8l-2.6 -0.5l-8.9 6.6l-8.8 -3.4l-6.2 -0.7l-3.2 1.6l-6.7 -0.3l-6.7 4.9l-5.8 0.3l-13.8 -6l-5.4 2.9l-5.8 -0.2l-4.3 -4.4l-11.4 -4.4l-12.2 1.4l-2.9 2.5l-1.6 6.7l-3.3 4.7l-0.8 10.4M2072.5 1911.2l0.3 -8l-13.1 -2.7l-0.4 -5.6l-6.4 -7.7l-1.5 -5.3l0.9 -5.7M2096.6 1825.9l16 -5.4l32.9 -23.9l39 -23.4l18 5.3l6.4 6.8l8.1 -4.6M2209.4 1904.8l4.5 4.7l-1.3 2.1l-0.6 3.8l-9.6 9l-3 7.4l-1.6 6l-2.4 2.6l-2.3 8l-6.1 4.8l-1.7 5.8l-2.6 4.6l-1.1 4.8l-7.8 3.8l-6.4 -4.7l-4.3 0.2l-6.7 6.7l-3.4 0.1l-5.4 11.1l-2.9 8M2221.9 1963.3l-5.8 11.6l-2.7 2.1l-0.9 8.9l1.2 4.8l-1 3.4l5.4 6l1 4l4.2 5.9l5.2 3.7l0.5 5.2l1.2 3.3l-0.8 6.1l-9.1 -2.6l-9.2 -3.1l-14.3 -0.4l-1.4 -0.6l-6.8 1.4l-6.9 -1.5l-5.4 0.8l-18.5 -0.3M2060.1 1980.4l-2.6 -4l-3 -7.3l-0.9 -5.7l2.5 -10.3l-2.8 -4.2l-1.1 -9.1l0 -8.4l-4.8 -5.9l0.9 -3.7l9.9 0.3M2015.5 1991.1l0.5 -4.5l-4.9 -9.9l3 -12.9l4.8 -9.6l-3.1 -16.4l-1.5 -8.7l0.3 -6.6l19.7 -0.5l5 0.8l3.7 -1.9l5.3 0.9M1986.5 1929.4l5.1 2.5l2 3.8l5.1 2.4l4 -2.9l5.3 -0.4l7.8 3M1960.2 1998.3l0.9 -9.4l1.1 -1.4l-0.3 -4.6l-4.9 -4.7l-3.6 -0.8l-3.3 -3.1l2.5 -5.1l-1.2 -5.6l0.6 -3.3l1.8 0l0.7 -5l-0.9 -2.3l1.1 -1.5l4.2 -1.4l-2.8 -9.3l-2.7 -4.7l1 -3.9l2.2 -0.9M1952 1960.3l-3.2 -0.3l-2.4 4.6l-3.2 0l-2.2 -2.5l0.8 -4.6l-4.8 -7l-3 1.3l-2.4 0.2l-3.1 0.7l0.1 -4.2l-1.8 -3.1l0.3 -3.3l-2.4 -4.9l-3.2 -4.1l-9.1 0l-2.7 2.2l-3.1 0.2l-1.9 2.5l-1.4 3.2l-6 5.1M1875.9 1921.6l5 -5.7l3.4 0.3l3 -2l2.5 0l1.8 -1.5l-0.9 -3.9l1.2 -1.2l0.2 -4M1917.8 1970.6l2.8 -3.7l0.6 -3.3l5.1 -6.2l5.3 -5.4M2257.9 2008.1l-7.2 -0.6l-7.7 -1.9l-6.8 6l-6 10.6M2327.5 1954l6.3 4.7l0 3.7l7.7 6l4.8 4.9l2.8 6.9l8.5 4.5l1.8 3.7M2195.8 2102.5l-4.2 -4l-3.5 2l-4.5 4.9M2174.2 2093.3l8.7 -6.3l-4.3 -7.5l3.9 -2.9l7.7 -1.4l0.9 -5l6.1 5.4l10 0.5l3.5 -5.4l1.4 -7.5l-1.2 -8.9l-5.4 -6.7l4.9 -13.2l-2.8 -2.3l-8.5 0.9l-3.2 -5.8l0.9 -5M2156 2036.5l3.8 -0.7l16.6 0.2l-0.1 -13.7M2420.7 2153.5l5.4 5.1l2.9 9.8l-1.9 3.2l-2.3 9.4l2.1 9.6l-3.5 4.1l-3.5 10.8l6 3.1l-34.5 9.6l1.1 8.4M2312.1 2250.5l-7.4 -7.4l-7.7 -9.7l0.6 -37.4l23.7 0.1l-1 -4l1.7 -4.3l-2 -5.5l1.3 -5.6l-1.2 -3.6M2441.2 2180l-3.2 8.8l3.2 15.2l4 -0.2l4.1 3.8l4.7 8.5l1 15.1l-4.9 2.5l-3.5 8.3l-7.4 -7.4l-0.9 -8.3l2.4 -5.5l-0.6 -4.7l-4.5 -3l-3.2 1.1l-6.5 -5.6M2412.9 2363.8l-1 -5.6l-1.7 -5.7M2378.2 2080.3l7 0.9l3.4 -6.5l6.1 0.8M2447.7 1648.6l3.8 0.1l1 -2.4l3.1 -0.2l0.1 5.6l-1.5 2l0.2 0.1l-2 4.3l-4.1 -1.9l-2.3 8.9l2.8 1.5l-2.9 1.9l-0.5 3.5l5.3 -1.8l0.3 5.2l-5.7 21l-1.1 -3.4l-6.3 -19.2M2457.6 1627.3l5.1 0.8l1.8 5.3l-6.1 5.2l-2.8 7.5M2452.4 1658.1l0 8.2l-1.7 3.9M2178.7 1648l-0.6 10.4l-5.6 3.9l-3.5 4.3l-7.8 5.1l1.2 5.5l-1 5.6l-5.5 3.1l-4.9 -23.9l-7 -5.5l-0.1 -3.2l-9.3 -8.1l-1 -10.3l7 -7.7l2.7 -11.5l-1.8 -13.4l2.3 -7.2M1949.4 1720.3l-0.1 -15.3l18.4 -9.6l11.3 -2l9.3 -3.5l4.4 -6.6l13.3 -5.2l0.5 -9.9l6.6 -1.1l5.1 -5l14.9 -2.3l2.1 -5.2l-3 -2.9l-3.9 -14.4l-0.7 -8.3l-4.3 -8.9M2155.9 1685.9l3.7 11.6l0.6 6l-2 10.6l0.8 5.8l-1.5 7.1l1 8l-4.5 5.3l6.7 9.2l0.5 5.4l4 7l5.4 -2.3l8.9 5.8l5 7.8M2454.4 1653.8l12.7 5.3l22.3 -14.4l4.6 16.5l-2.2 2l-22.8 6.7l11.4 13.3l-3.8 2.3l-1.9 4.3l-8.7 1.9l-2.7 4.7l-4.9 4l-12.7 -2.1M2686 1740.8l2.1 4.3M2689.7 1755l-5.9 0.1l-0.9 8.1l2.1 1.7l-5.2 2.5l0 5.1l-3.4 5.1l-0.3 5l-2.2 2.6l-34.2 -6.2l-4.4 -12.6l-0.4 -2.9M2632.7 1758.7l-3.2 0.9l-3.4 -2.4M2598.9 1708.8l-8.1 0.3l-2.8 -6.2l-10.2 -1.2l8.4 -12.6l7.7 1.1M2489.4 1644.7l25.2 -14.2l4.3 -16.9l-1.1 -10.2l6.2 -3.5l5.8 -8.9l4.9 -2.2l13.3 1.8l4 3.7l5.4 -2.5l7.4 17l7.4 4.2l0.9 8.1l-5.7 4.8l-2.7 10.8l7.9 12.9l14 7.5l5.8 10.2l-1.9 9.6l3.7 0l0.1 7l6.3 7M2577.8 1701.7l-21.1 -1l-32.1 -26.5l-16.9 -9.4l-13.7 -3.6M2652.3 1855.8l-3.8 -8.3l-8.8 -19.7l34.1 -12.1l7.6 -24.4l-5.3 -8.7M3215.2 1908.3l-2.7 -14.1l7.3 -9.8l14.7 -2.2l10.7 1.7l9.4 4.6l5.1 -8.1l10.1 4.3l2.6 7.8l-1.4 14l-19.1 9l5 7l-12 0.9l-9.8 4.6M3210.1 1977.1l-3.7 4.7l-7.5 1.3l-0.9 -5.8l-9.3 -5l-1.9 2M3169.3 1934.4l5.5 -11.9l6.3 -10.8l-4.5 -10.6l0.2 -5.4l-1.3 -6.6l-7.6 -9.3l-2.7 -5.9l3.9 -2.2l4.2 -10.3l-4.6 -7.8l-7.3 -8.7l-5.5 -10.5l4.8 -2.2l5.2 -13l8 -0.5l6.7 -5.3l6.5 -2.8l4.9 3.7l0.7 7.3l7.7 0.6l-2.8 12.6l0.2 10.8l12 -7.2l3.4 2.1l6.7 -0.3l2.3 -4.2l8.6 0.9l8.6 9.7l0.8 11.7l9.1 10.3l-0.4 10l-3.7 5.3M3187.1 1810.6l2.4 -4.5l9.7 -7.9l1 2.9l6.1 0.3l-1.7 -14l5.9 -1.8l6.6 9.7l5.1 11.1l14 0.1l4.5 10.6l-7.3 3.1l-3.3 4.4l13.6 7.1l9.5 14.2l7.2 10.5l8.6 8.2l2.8 8.4l-2 11.7M3098.9 1807.5l-0.7 -9.8l4 1.9l0.2 -8.8l5.6 -2.9l-1.2 -5.2l2.6 -4.2l0.4 -12.9l8.9 2.8l5.1 -10.2l0.6 -6.2l6.2 -10.6l-0.3 -7.2l14.7 -8.8l8.2 2.3l-1 -7.9l4 -2.4l-0.8 -4.8l6.6 -1l3.8 7.6l5 3.1l0.3 9.7l-0.4 10.5l-10.8 10.5l-1.4 14.9l12 -2.1l2.7 11.4l7.3 2.4l-3.4 10.2l8.5 4.6l4.9 2.3l8.3 -3.6l0.4 5.1M3210.5 1785.6l6.1 -3l9 0l11.1 -1.4l9.7 -6.6l5.5 4.7l10.4 2.2l-1.8 7.1l5.4 5l11.5 3.2M3508.3 1571.1l-1.6 3.5l-4.8 0.9l-8.1 0.7l-4.4 6.5l-5.1 -0.5l-0.7 1.4M3461.9 1551.7l9.2 -9.5l12.6 -8.1l7.8 -10.8l5.4 4.8l9.8 0.5l-1.8 -8l17.6 -6.6l4.6 -8.7l7.3 9.1M3375.5 1391.1l-5.5 13.2l-8.1 17.2l3 7l6.4 -2.2l11.3 2.7l8.7 -6.3l9.2 5.4l10.2 11.8l-1.2 5.9l-9 -1.9l-16.5 2.2l-8 4.7l-8.4 10.9l-17.3 6.3l-11.3 8.5l-11.7 -3.3l-6.4 -1.4l-6 10.3l3.6 6.1l1.9 5.2l-8 5.3l-8.2 8.4l-13.2 5.4l-17.1 0.6l-18.4 5.3l-13.2 8.3l-5.1 -4.8l-13.7 0l-16.9 -9.3l-11.2 -2.3l-15.1 2.1l-23.5 -3.4l-12.6 0.3l-6.6 -9.2l-5.2 -14.5l-7 -1.8l-13.8 -10l-15.3 -2.2l-13.5 -2.8l-4.1 -7l4.3 -19.3l-7.8 -13.5l-16.2 -6.3l-9.6 -9.1l-3 -12.1M3102.4 1790.8l-6 -19.6l-3.1 0.1l-1.9 7.9l-6.2 -6.4l3.5 -7.1l5.1 -0.7l5.2 -10.6l-6.5 -2.2l-10.6 0.2l-10.8 -1.7l-1 -8.8l-5.4 -0.6l-9.1 -5.5l-4 8.6l8.2 6.7l-7.1 4.7l-2.5 4.5l7 3.4l-1.9 7.5l3.9 9.3l1.8 10.1M2823.7 1770.4l7.6 -8.3l25 0l-2.3 -10.7l-6.4 -6.4l-1.2 -9.8l-7.5 -5.7l12.6 -13.4l13.2 1l11.9 -13.6l7.1 -13.3l11.1 -13.2l-0.2 -9.5l9.7 -7.8l-9.2 -6.7l-4 -9.1l-4 -12l5.6 -6l17.3 3.4l12.6 -2.1l11 -11.7l12.2 16.3l-1.1 11.2l4.5 7l-0.3 6.8l-8.2 -1.8l3.2 14.8l11.1 8.5l15.9 9.2l-7.3 5.9l-4.4 12.3l11 4.9l10.8 6.3l14.8 7.2l15.6 1.6l6.6 6.5l8.8 1.3l13.7 2.9l9.4 -0.2l1.3 -5l-1.5 -8.1l0.9 -5.6l7 -2.7l0.9 10.1l0.3 2.6l10.3 4.8l7.1 -1.9l9.6 0.8l9.3 -0.4l0.9 -7.8l-4.7 -4.1l9.2 -1.6l10.3 -9.6l13.2 -8.3l9.5 3.2l8.1 -5.5l5.3 8.1l-3.8 5.4l12.3 2M3058.5 1724.9l7.6 -9.5l6.1 -3.3l8.1 3l6 0.3l5 3.5M2970.9 1687.5l4.7 -3.2l9.1 4.1l11.5 8.5l6.4 1.9l3.8 6.3l8.9 2.5l9.2 5.7l12.8 3l13.3 1.2M2747.7 1753.1l4.3 -14.7l16.4 -6.5l-1 -5.9l-5.4 -2.1l-0.3 -11.3l-10.9 -5.7l-4.6 -7.9l-5.6 -6.8l19.1 6.6l11.4 -1.9l6.8 1.6l2.2 -2.8l8 1.1l14.8 -5.4l0.4 -11.2l6.3 -7.5l8.5 0l1.2 -3.8l8.7 -1.7l4.2 1.2l4.5 -3.7l-0.6 -8.1l4.8 -8.2l7.2 -3.4l-4.5 -9l10.9 0.4l3.1 -5l-0.5 -5.3l5.7 -5.8l-1.3 -7l-2.7 -5.9l6.7 -6.2l12.2 -2.9l13 -1.7l5.8 -2.6l6.7 -1.6l8.3 6.6l3.4 10.9l18.7 5.6M2819.8 1592.2l3.4 1.8l8.3 -4.6l3.8 2.7l3.7 -6.5l6.8 0.3l1.7 -2.1l1.2 -5.9l4.9 -5l6.2 3.3l-1.3 4.4l3.5 0.7l-1.1 12l4.5 4.7l4 -3l5 -1.4l7.1 -6.4l7.9 1.1l11.7 0l2.1 4.1M2740.6 1692.2l10.3 -12l-0.9 -8.5l-8.6 -2.3l-0.9 -8.5l-3.7 -10.8l4.8 -7.4l-4.9 -2l3.1 -10l4.6 -17.3l11.7 5.3l8.5 -1.9l2.4 -6.4l9 -2.1l6.4 -4.3l2.3 -11.3l9.5 -2.8l1.8 -5.1l5.4 3.9l3.4 0.4M2856 1547l-4.2 4.6l-12.4 -2.5l-1 8.6l12.3 -1.2l14 4.8l21.6 -2.2l2.8 13.5l3.8 -1.4l6.9 3.3l-0.4 5.6l1.7 8.2M2961.2 1515.1l-1.6 3.5l-17.9 8.3l-4.1 6l-14.6 1.8l-4.3 9.6l-12 -2l-7.9 2.9l-10.9 7l1.6 3.5l-3.2 3.4M2744.4 1613.4l-1 -11.9l-8.4 -0.5l-13.1 -12.6l-9 -1.6l-12.6 -7.3l-8.1 -1.3l-5 2.7l-7.6 -0.4l-8.1 8.2l-10 2.7M2557.4 1591.8l-6.2 -11.4l2.2 -4.5l-3.5 -16.8l7.7 -4.2l1.9 5.6l5.7 6.8l7.8 1.9l4.1 -0.4l13.4 -10.9l4.3 -1.1l3.4 4.4l-3.9 7.2l7.1 7.6l2.8 -0.7M2459.3 1610.9l3 -3l3.1 -3.1l0.6 -7.9l3.7 2.8l12.6 -4l6 2.7l9.4 -0.1l13.1 -5.3l6.1 0.2l12.9 -2.2M2573 1569.2l-4.6 -8.5l0 -2.3l-5 0.1l-3.4 -4l-2.4 0.4l-4.4 -4.3l-8.5 -3.7l1.1 -7.3l-1.9 -5.3l15.8 -2.4l2.3 4l4.4 2.6l-2.3 3.8l6 5.1l-3.2 4.8l4.9 4l5.1 2.4l0.2 10.2M2282.9 945.8l15.2 15.4l17.7 21l0.3 45.1l3.9 11M2409.7 1351.1l-9.8 1.1l-3.5 4l-0.7 9.3l-4.6 -1.8l-10.2 0.9l-3 -4.3l-4.3 3.2l-4.3 -2.7l-8.9 -0.3l-12.7 -4.4l-11.5 -1.5l-8.8 0.4l-6.3 5l-5.4 0.7l-0.2 -8.2l-3.5 -8.6l6.8 -3.8l0.1 -7.5l-3.2 -7.3l-0.5 -8.4l11 0.1l12.4 -7.3l2.6 -11.1l9.3 -6.4l-1.1 -8.9l7 -3.4l12.2 -7.9M2384.8 1468.7l-5.1 -2.8l-5.4 2.6l-5.1 -3l2.9 -1.7l2 -5.6l3.1 -5.2l-0.8 -3l2.4 -1.3l1.1 2.3l6.7 0.5l3 -1.3l-2.1 -1.7l0.8 -2.4l-4 -4.2l-1.6 -7l-4.2 -2.8l0.8 -5.7l-5.1 -4.6l-4.7 -0.6l-8.3 -5.3l-7.6 1.6l-2.7 2.6l-4.9 0l-2.8 4l-8.4 1.6l-3.9 2.6l-5.2 -4.2l-7.3 0l-7.1 -1.9l-4.9 3.6l-0.8 -4.5l-6.3 -4.7l2.2 -6.9l3.2 -4.5l2.4 1l-2.9 -7.9l10.3 -14.6l5.7 -2.1l1.2 -5.1l-5.7 -15.8M2304.7 1405.2l-10.8 -6.7l-8.2 2.4l-5.4 -1.8l-6.8 3.8l-5.7 -6.2l-4.7 2.4l-0.6 -1.1l-5.2 -8.7l-8.5 -1l-1.1 -5.6l-7.8 -2l-1.7 4.6l-6.1 -3.7l0.7 -4.9l-8.5 -1.6l-5.4 -5.8l-4.7 -11.6l0.9 -6.4l-2.8 -10l-4.2 -6.7l3.2 -5l-2.6 -9.7M2306.6 1308.8l5.9 2.1l2.7 6M2306.4 1425.8l-7 3.6l-5.3 11.4l-6.9 11.2l-9.1 3.1l-7.1 -0.7l-8.8 4.3l-4.2 2.4l-9.4 -3.1l-8.5 -7l-3.6 -2.1l-2.2 -5.6l-2 -0.2M2241.2 1421.7l-0.9 7l-6.4 0l2.2 3.7l-3.8 10.7l-2.1 2.8l-10 0.4l-5.7 3.8l-9.4 -1.3l-16.3 -4.3l-2.5 -5.7l-11.3 2.8l-1.3 3.2l-6.9 -2.3l-5.8 -0.5l-5.1 -3l1.7 -4.2l-0.4 -2.9l3.4 -1l5.8 4.7l1.6 -4.4l10 0.7l8.1 -3l5.5 0.5l3.6 3.4l1 -2.8l-1.6 -11.1l4.1 -2.2l4 -7.9l8.4 5.5l6.5 -7l4 -1.3l8.8 5.3l5.3 -0.9l5.3 3.2l-1 2.2l1.2 5.9l5.8 4.4l4.2 1.8l9.5 -2.1l0.9 -3.4l4.6 -0.5l5.5 -2.6l1.2 1.1l5.4 -2.2l2.7 -4l3.7 -1.1l12.2 5.3l2.4 -1.8M2369.2 1465.5l-2 -7.4l1.2 -7l-0.4 -7.3l-6.5 -9.9l-3.7 -7.1l-3.5 -5.1l-3.4 -1.6M2372.9 1494l-6.7 -1.7l-8.2 -5.7l-13.4 3.7l-5.7 4l-16.7 -0.8l-8.7 -2.5l-4.4 1.2l-3.3 -6.5l-2.1 -2.8l2.7 -2.7l-2.9 -2l-3.5 3.6l-6.7 -4.7l-0.9 -6.6l-6.9 -3.8l-1.3 -5.2l-6.1 -6.4M2287.6 1274.8l13 -6.2l19.1 1.3l11.2 -2.1l1.5 4.3l6.1 1.3l10.9 9.9M2324.6 1238.1l9.7 -3.8l5 2.6l9.8 7.9l9.4 0.1M2218.9 1369.3l-5.1 1.9l-3 -2.1l-2.9 3.5l-8.2 3.5l-4.2 4.4l-8.3 3.9l2.1 5.3l1.2 7.4l5.8 4.2l6.4 7.5M2157.2 1431.9l-12.2 -5.2l-2.4 3.7l-9.6 -0.1M2118.4 1398.6l0.6 -7.7l-2.2 -4l1.3 -12.1l-2 -19.1l6.9 0l2.8 -7l2.9 -17.1l-2.1 -6.5M2145 1296.3l8.6 2.6l7.3 -3M2366.5 1520.4l-9.8 -2.1l-11.6 4.8l-0.1 7.6l-10.3 1.5l-8 -5.3l-9.1 4.1l-8.5 -0.4l-0.8 -10.1l-5.7 -4.9l1.9 -2.2l-1.2 -1.8l1.9 -4.9l4.3 -4.9l-5.5 -6.8l-1 -5.8l2.8 -3.5M2345.1 1523.1l5.6 4.1l-3.5 9.4l-2.7 1.8M2277.3 1556.2l5.3 -7.2l0.6 -4.8l3.7 -2.2l0.2 -3.9l7.5 -1.4l4.3 -3.3l6.2 0.3l1.9 -2.6l2.1 -0.5M2520.8 1527.6l12.1 -0.7l11 7.4M2268.4 1522.4l-0.7 -4.9l4.9 -7.6l0.7 2.9l3.1 -1.4l2.4 4.2l2.7 1.6l0.8 5.5l-1.5 5.2l1.6 6.5l4.7 3.7M2262.2 1458.7l2.8 6.3l3.6 4.6l-4.3 6.1l-5.2 -3.6l-7.9 0.2l-9.8 -2.6l-5.3 0.3l-2.4 3.4l-4.1 -3.7l-2.4 6.6l5.6 7.5l2.5 4.9l5.2 5.9l4.3 3.5l4.3 6.5l10.1 5.9l-1.3 2.6M2204 1465.4l8 0.5l2.1 -2.7l3.8 2.6l4.5 0.3l-0.1 -4.5l4 -1.7l1.1 -6.6l9.1 -4.4M2166.8 1442.5l-0.9 6.7l-5 2.8l-8.4 -2.1l-2.5 6.7l-5.4 0.5l-2 -2.6l-6.4 5.6l-5.4 0.7l-5 -3.4M2112.6 1397.4l1.2 -9.9l3 -0.6M2085.7 1365l8.4 1.4l10.5 -3.8l7.2 8l6.3 4.2M1945.2 1522.3l4.1 -3.9l4.7 -2.2l2.8 7.5l6.8 0l1.9 -1.9l6.6 0.5l3.2 7.6l-5.3 4.1l-0.1 11.7l-1.8 2.2l-0.5 7l-4.9 1.2l4.5 8.9l-3.1 9.6l3.9 4.2l-1.5 4l-4.3 5.4l1 4.7M1961.8 1292.9l2.4 10.6l-2.4 10.5l7.1 -0.3l8.6 4M2205.1 1448.8l-1.3 8.1l2.8 7M2559.7 1531.9l2.8 -2.4l8.5 4.3l6.1 0.9l1.5 -1.8l-5.5 -8.2l2.9 -2.1M3347.4 1996.4l5.2 6l2.3 -3.9l5.5 0.3l0.6 -7.2l0.6 -5.7M2241 1413.6l1.6 -3.8l5 0.3l3.9 -1.8l0.3 -1.6l2.2 -0.8l0.7 -4l2.7 -0.7l1.7 -3.2l3.4 0M2538.2 1902.3l-3.4 2.8l-4.9 -1l-3.9 -3.7l-4.7 -6.9l-5.1 -3.7l-2.9 -4.1l-9.9 -4.7l-7.8 -0.1l-2.7 -2.5l-6.7 2.8l-6.9 -5.4l-3.6 8.8l-13.2 -2.5M2534.8 1859.4l4.9 -3.8l-1.1 -5l3 -5.8l4.7 3.1l3 -1.1l13.2 -0.3l2 1.2l11 1.2l4.4 -0.6l2.9 4l5.3 -2l8.1 -12.6l10.6 -5.3l32.9 -4.6M2434.6 1621.6l-1.3 -0.5l-2.1 1.1l-1.8 -0.3l-0.5 0.5l-0.2 -1.4l-0.9 -0.9l-2.2 -0.1l-3 1.2l-2.2 -0.7M2332.4 1791.3l0 -45.8l0 -45.6l-3.4 -10.6l3 -8.1l-1.8 -5.7l4.1 -6.4M2449.6 1985.3l-6.7 -12.5l-5.2 -2.7l-2 -4.5l-5.8 -5.6l-7 -0.8l3.9 -6.6l6 -0.3l1.8 -3.5M2529.9 1904.1l-4 5.2l-3.9 5.4l0.9 3.2l0.2 3.6l6.3 0.2l2.8 -0.9l2.5 2.1l-2.5 4.1l4.2 6.4l4.2 5.6l4.4 4.1l37.2 13.6l9.5 -0.1M2538.9 1916.7l-4.2 6.2M2394.1 2060.9l-6.8 3.5l-2.7 -1.1M2398.8 2008l4.7 -3.1l7.2 2.6l9.2 -2.7l8 0l7 -5.2M2264.3 1475.7l4 -0.1l-2.8 7.1l5.5 6.1l-1.7 7.4l-2.6 0.7l-2.2 1.4l-3.6 3.7l-1.7 8.5M2282.3 1522.7l1.4 0.1l0.5 -3.1l6.8 -2.4l2.5 -0.6l3.9 -0.9l5.2 -0.2M2293.5 1516.7l-0.4 -1.1l1.4 -1.9l1.2 -3.7l-1.5 0.1l-2.3 -2.9l-1.8 -0.7l-1.5 -2.5l-2.1 -1l-1.7 -2.2l-2 0.9l-1.6 5.2l-2.7 1.1l0.9 -1.3l-4.3 -3.3l-3.8 -1.7l-1.6 -2.1l-3 -2.7M2278.5 1508l-2.1 3.4"};
+const W = 4096, MAXLAT = 85.05112878;
+
+/* ---------- projection + geodesy ---------- */
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+const projX = lon => (lon + 180) / 360 * W;
+const projY = lat => {
+  const s = Math.sin(rad(Math.max(-MAXLAT, Math.min(MAXLAT, lat))));
+  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * W;
+};
+
+const R_NM = 3440.065; // earth radius in nautical miles
+
+function haversine(a, b) {
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R_NM * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function bearing(a, b) {
+  const dLon = rad(b.lon - a.lon);
+  const y = Math.sin(dLon) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(dLon);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+
+// Dead reckoning: advance a position along a rhumb-ish great circle.
+function advance(pos, cogDeg, sogKn, hours) {
+  const d = (sogKn * hours) / R_NM, br = rad(cogDeg), la = rad(pos.lat), lo = rad(pos.lon);
+  const lat2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(br));
+  const lon2 = lo + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(lat2));
+  return { lat: deg(lat2), lon: ((deg(lon2) + 540) % 360) - 180 };
+}
+
+// Points along the great circle between two positions, for drawing.
+function gcPath(a, b, n) {
+  const d = haversine(a, b) / R_NM;
+  if (d < 1e-9) return [a];
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(rad(a.lat)) * Math.cos(rad(a.lon)) + B * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon));
+    const y = A * Math.cos(rad(a.lat)) * Math.sin(rad(a.lon)) + B * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon));
+    const z = A * Math.sin(rad(a.lat)) + B * Math.sin(rad(b.lat));
+    out.push({ lat: deg(Math.atan2(z, Math.hypot(x, y))), lon: deg(Math.atan2(y, x)) });
+  }
+  return out;
+}
+
+/* ---------- naming the water he is floating on ---------- */
+const SEAS = [
+  ["the Norwegian Sea",     62,  74,  -5,  20],
+  ["the Barents Sea",       68,  81,  20,  60],
+  ["the North Sea",         51,  62,  -5,  10],
+  ["the Baltic",            53,  66,  10,  30],
+  ["the Irish Sea",         51,  56, -7.5, -2.5],
+  ["the English Channel",   48,  51.5, -6,  2],
+  ["the Bay of Biscay",     43,  48.5, -10, -1],
+  ["the North Atlantic",    30,  68,  -80,  0],
+  ["the Mediterranean",     30,  46,  -6,  36],
+  ["the Black Sea",         40,  48,  27,  42],
+  ["the Red Sea",           12,  30,  32,  44],
+  ["the Gulf of Aden",      10,  16,  43,  52],
+  ["the Arabian Sea",        5,  26,  52,  78],
+  ["the Persian Gulf",      23,  31,  47,  57],
+  ["the Bay of Bengal",      5,  23,  78,  95],
+  ["the Andaman Sea",        5,  17,  92, 100],
+  ["the Strait of Malacca",  0,   7,  97, 104],
+  ["the South China Sea",    0,  24, 104, 122],
+  ["the East China Sea",    24,  34, 118, 130],
+  ["the Sea of Japan",      34,  47, 128, 142],
+  ["the Coral Sea",        -25, -10, 145, 165],
+  ["the Tasman Sea",       -45, -28, 150, 175],
+  ["the Caribbean",          8,  23, -88, -60],
+  ["the Gulf of Mexico",    18,  31, -98, -81],
+  ["the South Atlantic",   -60,  30, -70,  20],
+  ["the Indian Ocean",     -60,   5,  20, 120],
+  ["the North Pacific",      0,  65, 120, 180],
+  ["the North Pacific",      0,  65, -180, -100],
+  ["the South Pacific",    -60,   0, 140, 180],
+  ["the South Pacific",    -60,   0, -180, -70],
+  ["the Southern Ocean",   -90, -60, -180, 180],
+  ["the Arctic Ocean",      75,  90, -180, 180]
+];
+function seaName(lat, lon) {
+  for (const [name, s, n, w, e] of SEAS) if (lat >= s && lat <= n && lon >= w && lon <= e) return name;
+  return "open water";
+}
+
+/* ---------- formatting ---------- */
+const pad = n => String(n).padStart(2, "0");
+function dm(v, axis) {
+  const h = v < 0 ? (axis === "lat" ? "S" : "W") : (axis === "lat" ? "N" : "E");
+  const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60;
+  return `${d}° ${m.toFixed(1).padStart(4, "0")}′ ${h}`;
+}
+function ago(ms) {
+  const s = Math.max(0, ms / 1000);
+  if (s < 90) return `${Math.round(s)} s ago`;
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 172800) return `${(s / 3600).toFixed(1)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+const compass = c => ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(((c % 360) / 22.5)) % 16];
+
+const NAV_STATUS = {
+  0: "Under way using engine", 1: "At anchor", 2: "Not under command",
+  3: "Restricted manoeuvrability", 4: "Constrained by draught", 5: "Moored",
+  6: "Aground", 7: "Engaged in fishing", 8: "Under way sailing", 15: "Undefined"
+};
+
+// Beaufort, and what it does to a person.
+const BEAUFORT = [
+  [1,  0, "Calm",            "Sea like a mirror. Suspicious."],
+  [3,  1, "Light air",       "Nothing is happening. Ideal."],
+  [6,  2, "Light breeze",    "Coffee stays in the mug."],
+  [10, 3, "Gentle breeze",   "Pleasant. He will not mention it."],
+  [16, 4, "Moderate breeze", "Small whitecaps. Business as usual."],
+  [21, 5, "Fresh breeze",    "The mug now needs a hand on it."],
+  [27, 6, "Strong breeze",   "Doors start slamming themselves."],
+  [33, 7, "Near gale",       "Soup is off the menu."],
+  [40, 8, "Gale",            "Everything not bolted down is now on the deck."],
+  [47, 9, "Strong gale",     "Nobody is sleeping tonight."],
+  [55, 10, "Storm",          "Do not text him. He is busy."],
+  [63, 11, "Violent storm",  "This is a bad day at work."],
+  [999, 12, "Hurricane",     "Genuinely, do not text him."]
+];
+function beaufort(kn) {
+  for (const [max, force, name, quip] of BEAUFORT) if (kn < max) return { force, name, quip };
+  return { force: 12, name: "Hurricane", quip: "Genuinely, do not text him." };
+}
+</script>
+
+<script>
+/* ============================================================
+   THE CHART — Natural Earth coastline on a Web Mercator canvas.
+   ============================================================ */
+const cv = document.getElementById("chart"), ctx = cv.getContext("2d");
+const LAND = new Path2D(COAST.land110m || ""), BORD = new Path2D(COAST.borders110m || "");
+let detailLand = null, detailBord = null, detailTried = false;
+// Zooming past what the coastline data supports just shows bigger polygons, so
+// the ceiling lifts only once the finer layer is actually in hand.
+const maxScale = () => detailLand ? 24 : 6;
+
+const view = { cx: W / 2, cy: W / 2, scale: 0.12 };
+let cssW = 800, cssH = 420;
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function resize() {
+  const r = cv.getBoundingClientRect();
+  cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+const toScreen = (wx, wy) => [(wx - view.cx) * view.scale + cssW / 2, (wy - view.cy) * view.scale + cssH / 2];
+const posToScreen = p => toScreen(projX(p.lon), projY(p.lat));
+
+// Load finer coastline once the viewer zooms in. Absent (as in a standalone
+// artifact) the coarse layer simply stays.
+function maybeLoadDetail() {
+  if (detailTried || view.scale < 0.6) return;
+  detailTried = true;
+  fetch("assets/coastline-50m.json")
+    .then(r => r.ok ? r.json() : Promise.reject(new Error("no detail layer")))
+    .then(d => { detailLand = new Path2D(d.land50m); detailBord = new Path2D(d.borders50m); log("CHT", "Loaded 1:50m coastline.", false); draw(); })
+    .catch(() => {});
+}
+
+function drawGraticule() {
+  const step = view.scale > 1.6 ? 5 : view.scale > 0.55 ? 10 : view.scale > 0.22 ? 20 : 30;
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1; ctx.beginPath();
+  for (let lon = -180; lon <= 180; lon += step) {
+    const [x] = toScreen(projX(lon), 0);
+    if (x < -2 || x > cssW + 2) continue;
+    ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, cssH);
+  }
+  for (let lat = -80; lat <= 80; lat += step) {
+    const [, y] = toScreen(0, projY(lat));
+    if (y < -2 || y > cssH + 2) continue;
+    ctx.moveTo(0, y + .5); ctx.lineTo(cssW, y + .5);
+  }
+  ctx.stroke();
+}
+
+function drawWorld() {
+  const land = detailLand || LAND, bord = detailBord || BORD;
+  ctx.save();
+  ctx.translate(cssW / 2 - view.cx * view.scale, cssH / 2 - view.cy * view.scale);
+  ctx.scale(view.scale, view.scale);
+  ctx.lineJoin = "round";
+  for (const off of [-W, 0, W]) {
+    ctx.save(); ctx.translate(off, 0);
+    ctx.fillStyle = css("--land"); ctx.fill(land, "nonzero");
+    ctx.strokeStyle = css("--coast"); ctx.lineWidth = 1 / view.scale; ctx.stroke(land);
+    ctx.globalAlpha = .45; ctx.lineWidth = 0.8 / view.scale; ctx.stroke(bord); ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawTrack(pts, color, dash, width) {
+  if (!pts || pts.length < 2) return;
+  ctx.save();
+  ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath();
+  let prevX = null;
+  pts.forEach((p, i) => {
+    const [x, y] = posToScreen(p);
+    // don't draw a line straight across the chart at the antimeridian
+    if (i && prevX !== null && Math.abs(x - prevX) > cssW * 0.7) ctx.moveTo(x, y);
+    else if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    prevX = x;
+  });
+  ctx.stroke(); ctx.restore();
+}
+
+function drawRings(p) {
+  const [x, y] = posToScreen(p);
+  const unitsPerNm = (W / (360 * 60)) / Math.max(0.05, Math.cos(rad(p.lat)));
+  ctx.save();
+  ctx.strokeStyle = css("--accent"); ctx.globalAlpha = .18; ctx.lineWidth = 1;
+  for (const nm of [100, 250, 500]) {
+    const r = nm * unitsPerNm * view.scale;
+    if (r < 14 || r > Math.max(cssW, cssH) * 1.6) continue;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawShip(p, hdg, pulse) {
+  const [x, y] = posToScreen(p);
+  ctx.save();
+  ctx.translate(x, y);
+
+  ctx.beginPath(); ctx.arc(0, 0, 9 + pulse * 20, 0, Math.PI * 2);
+  ctx.strokeStyle = css("--accent"); ctx.globalAlpha = (1 - pulse) * .7; ctx.lineWidth = 2; ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.rotate(rad(hdg));
+  ctx.beginPath();                      // a hull, pointy end forward
+  ctx.moveTo(0, -13); ctx.lineTo(6.5, 4); ctx.lineTo(4, 10); ctx.lineTo(-4, 10); ctx.lineTo(-6.5, 4);
+  ctx.closePath();
+  ctx.fillStyle = css("--accent");
+  ctx.shadowColor = css("--accent"); ctx.shadowBlur = 16;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = css("--ground"); ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.restore();
+}
+
+function drawMarker(p, label, color) {
+  const [x, y] = posToScreen(p);
+  if (x < -60 || x > cssW + 60 || y < -40 || y > cssH + 40) return;
+  ctx.save();
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.font = '600 10px "IBM Plex Mono", monospace';
+  ctx.globalAlpha = .95;
+  ctx.fillText(label.toUpperCase(), x + 9, y + 3.5);
+  ctx.restore();
+}
+
+let pulse = 0, lastPaint = 0;
+function draw() {
+  ctx.fillStyle = css("--sea"); ctx.fillRect(0, 0, cssW, cssH);
+  drawGraticule();
+  drawWorld();
+
+  const p = STATE.pos;
+  if (!p) return;
+
+  if (STATE.home) {
+    drawTrack(gcPath(p, STATE.home, 96), css("--accent-2"), [5, 6], 1.4);
+    drawMarker(STATE.home, STATE.home.name, css("--accent-2"));
+  }
+  drawTrack(STATE.trail, css("--accent"), [], 1.6);
+  drawRings(p);
+  drawShip(p, STATE.hdg, pulse);
+
+  document.getElementById("hud-pos").textContent = `${dm(p.lat, "lat")}  ${dm(p.lon, "lon")}`;
+  const nmPerPx = 1 / ((W / (360 * 60)) / Math.max(.05, Math.cos(rad(p.lat))) * view.scale);
+  document.getElementById("hud-scale").textContent = `${Math.round(nmPerPx * 100)} nm per 100 px`;
+}
+
+/* ---------- interaction ---------- */
+function zoomAt(factor, sx, sy) {
+  const before = [(sx - cssW / 2) / view.scale + view.cx, (sy - cssH / 2) / view.scale + view.cy];
+  view.scale = Math.max(0.06, Math.min(maxScale(), view.scale * factor));
+  view.cx = before[0] - (sx - cssW / 2) / view.scale;
+  view.cy = before[1] - (sy - cssH / 2) / view.scale;
+  clampView(); maybeLoadDetail(); draw();
+}
+function clampView() {
+  const halfH = cssH / 2 / view.scale;
+  view.cy = Math.max(halfH, Math.min(W - halfH, view.cy));
+  if (cssH / view.scale > W) view.cy = W / 2;
+  view.cx = ((view.cx % W) + W) % W;
+}
+function centreOnShip(scale) {
+  if (!STATE.pos) return;
+  view.cx = projX(STATE.pos.lon); view.cy = projY(STATE.pos.lat);
+  if (scale) view.scale = Math.min(scale, maxScale());
+  clampView(); maybeLoadDetail(); draw();
+}
+
+let drag = null;
+cv.addEventListener("pointerdown", e => {
+  drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  cv.setPointerCapture(e.pointerId); cv.classList.add("dragging");
+});
+cv.addEventListener("pointermove", e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  view.cx -= (e.clientX - drag.x) / view.scale;
+  view.cy -= (e.clientY - drag.y) / view.scale;
+  drag.x = e.clientX; drag.y = e.clientY;
+  clampView(); draw();
+});
+for (const ev of ["pointerup", "pointercancel"]) cv.addEventListener(ev, () => { drag = null; cv.classList.remove("dragging"); });
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  zoomAt(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+
+document.getElementById("zin").onclick  = () => zoomAt(1.6, cssW / 2, cssH / 2);
+document.getElementById("zout").onclick = () => zoomAt(1 / 1.6, cssW / 2, cssH / 2);
+document.getElementById("zship").onclick = () => centreOnShip(1.4);
+
+new ResizeObserver(resize).observe(cv);
+</script>
+
+<script>
+/* ============================================================
+   STATE + PANELS
+   ============================================================ */
+const STATE = {
+  pos: null, fix: null, fixTime: null, sog: 0, cog: 0, hdg: 0,
+  navStatus: 0, destination: "", draught: null,
+  live: false, source: "seed", met: null, trail: [], home: null
+};
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+function rows(el, pairs) {
+  el.innerHTML = pairs.map(([k, v, cls]) =>
+    `<div class="row"><dt>${k}</dt><dd${cls ? ` class="${cls}"` : ""}>${v}</dd></div>`).join("");
+}
+
+/* ---------- theme ---------- */
+const themeBtn = $("theme");
+function applyTheme(t) {
+  if (t) document.documentElement.setAttribute("data-theme", t);
+  const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+  themeBtn.textContent = dark ? "Day mode" : "Night mode";
+  themeBtn.setAttribute("aria-pressed", String(!dark));
+  draw();
+}
+themeBtn.onclick = () => {
+  const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
+  const next = dark ? "light" : "dark";
+  store.set("sid.theme", next); applyTheme(next);
+};
+
+/* ---------- data ---------- */
+async function fetchPosition() {
+  try {
+    const r = await fetch("api/position", { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("api " + r.status);
+    const d = await r.json();
+    if (!d || !d.position || typeof d.position.lat !== "number") throw new Error("no fix in payload");
+    const p = d.position;
+    STATE.fix = { lat: p.lat, lon: p.lon };
+    STATE.fixTime = new Date(p.timestamp || Date.now());
+    STATE.sog = p.sog ?? 0; STATE.cog = p.cog ?? 0;
+    STATE.hdg = (p.heading == null || p.heading === 511) ? (p.cog ?? 0) : p.heading;
+    STATE.navStatus = p.navStatus ?? 0;
+    STATE.destination = p.destination || "";
+    STATE.draught = p.draught ?? null;
+    STATE.met = d.weather || null;
+    STATE.trail = Array.isArray(d.track) ? d.track : [];
+    STATE.live = true; STATE.source = d.source || "AIS";
+    log("AIS", `Position received from ${STATE.source}.`, true);
+  } catch (err) {
+    const s = CONFIG.seed;
+    STATE.fix = { lat: s.lat, lon: s.lon };
+    STATE.fixTime = new Date(Date.now() - 37 * 60 * 1000);
+    STATE.sog = s.sog; STATE.cog = s.cog; STATE.hdg = s.heading;
+    STATE.navStatus = s.navStatus; STATE.destination = s.destination; STATE.draught = s.draught;
+    STATE.live = false; STATE.source = "demo seed";
+    STATE.trail = backTrack(STATE.fix, s.cog, s.sog, 14);
+    log("SYS", "No live feed answered. Running on the demo seed.", true);
+  }
+  reckon(); centreOnShip(STATE.live ? undefined : 1.1); renderAll();
+}
+
+// Estimated track astern, for when there is no real history to draw.
+function backTrack(fix, cog, sog, hours) {
+  const out = [];
+  for (let h = hours; h > 0; h--) out.push(advance(fix, (cog + 180) % 360, sog, h));
+  out.push(fix);
+  return out;
+}
+
+/* Dead reckoning. Trusted for six hours, then we admit we're guessing. */
+const DR_LIMIT_H = 6;
+function reckon() {
+  if (!STATE.fix) return;
+  const ageH = (Date.now() - STATE.fixTime) / 3.6e6;
+  const run = Math.min(ageH, DR_LIMIT_H);
+  const moving = STATE.sog > 0.4 && [0, 8].includes(STATE.navStatus);
+  STATE.pos = moving ? advance(STATE.fix, STATE.cog, STATE.sog, run) : { ...STATE.fix };
+  STATE.reckoned = moving && run > 0.02;
+  STATE.ageH = ageH;
+}
+
+/* ---------- log ---------- */
+const logEl = $("logbook");
+function log(tag, text, hi) {
+  const li = document.createElement("li");
+  const t = new Date();
+  li.className = hi ? "hi" : "";
+  li.innerHTML = `<time>${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}Z</time><b>${tag}</b><span></span>`;
+  li.querySelector("span").textContent = text;
+  logEl.prepend(li);
+  while (logEl.children.length > 40) logEl.lastElementChild.remove();
+}
+
+/* ---------- panels ---------- */
+function renderAll() {
+  const p = STATE.pos; if (!p) return;
+  const sea = seaName(p.lat, p.lon);
+  const stale = STATE.ageH > DR_LIMIT_H;
+
+  // headline
+  $("verdict").textContent = sea.replace(/^the /, "");
+  $("lat").textContent = dm(p.lat, "lat");
+  $("lon").textContent = dm(p.lon, "lon");
+  $("sog").textContent = STATE.sog.toFixed(1) + " kn";
+  $("cog").textContent = Math.round(STATE.cog) + "° " + compass(STATE.cog);
+  $("age").textContent = ago(Date.now() - STATE.fixTime);
+
+  const moving = STATE.sog > 0.4;
+  const dest = STATE.destination ? ` He has told the world he is going to <strong>${STATE.destination}</strong>.` : "";
+  const watch = watchState();
+  $("blurb").innerHTML = STATE.navStatus === 5
+    ? `Alongside and not moving, which means shore leave is theoretically possible.${dest}`
+    : STATE.navStatus === 1
+      ? `At anchor in ${sea} — parked, waiting for a berth, going quietly out of his mind.${dest}`
+      : moving
+        ? `Doing <strong>${STATE.sog.toFixed(1)} knots</strong> on a course of <strong>${Math.round(STATE.cog)}°</strong> through ${sea}.${dest} ${watch.blurb}`
+        : `Stopped in ${sea}. Engine's on, nobody's going anywhere.${dest}`;
+
+  // mode indicators
+  const led = $("led");
+  led.className = "led " + (STATE.live ? (stale ? "bad" : "live") : "dr");
+  $("mode").textContent = STATE.live ? (stale ? "AIS STALE" : "LIVE AIS") : "DEMO — NO FEED";
+  $("hud-mode").textContent = STATE.reckoned ? "DR ESTIMATE" : STATE.live ? "AIS FIX" : "SEED";
+  $("source").textContent = STATE.live
+    ? `Position via ${STATE.source}. Sid is not consulted before publication.`
+    : "No live feed wired up yet — showing the seeded last-known position. See the README.";
+
+  // telemetry
+  rows($("telemetry"), [
+    ["Speed over ground", `${STATE.sog.toFixed(1)} kn`],
+    ["Course over ground", `${Math.round(STATE.cog)}° ${compass(STATE.cog)}`],
+    ["Heading", `${Math.round(STATE.hdg)}°`],
+    ["Navigational status", NAV_STATUS[STATE.navStatus] || "Undefined"],
+    ["Reported destination", STATE.destination || "—"],
+    ["Draught", STATE.draught ? `${STATE.draught.toFixed(1)} m` : "—"],
+    ["Position age", ago(Date.now() - STATE.fixTime)],
+    ["Shown position", STATE.reckoned ? "Dead reckoned" : "As reported"]
+  ]);
+
+  // ship's time and watch
+  const zone = Math.round(p.lon / 15);
+  const shipMs = Date.now() + zone * 3600e3;
+  const sd = new Date(shipMs);
+  $("shiptime").textContent = `${pad(sd.getUTCHours())}:${pad(sd.getUTCMinutes())}`;
+  $("zone").textContent = `UTC${zone >= 0 ? "+" : ""}${zone}`;
+  $("watchnote").innerHTML = watch.note;
+  $("watchbar").innerHTML = [0, 4, 8, 12, 16, 20].map(h => {
+    const on = CONFIG.watch.includes(h), now = sd.getUTCHours() >= h && sd.getUTCHours() < h + 4;
+    return `<span class="${on ? "on" : ""} ${now ? "now" : ""}">${pad(h)}–${pad((h + 4) % 24)}</span>`;
+  }).join("");
+
+  // can I text him
+  const ageMin = STATE.ageH * 60;
+  const reach = ageMin < 20 ? { pct: 92, tag: "Yes", note: "A shore receiver heard him minutes ago. He is close to land and almost certainly has signal. No excuse." }
+    : ageMin < 90 ? { pct: 68, tag: "Probably", note: "Recent contact with a coastal station. Coverage is patchy but real. Send it." }
+    : ageMin < 360 ? { pct: 30, tag: "Unlikely", note: "Drifting out of terrestrial range. Your message will land whenever he next sees a coastline." }
+    : { pct: 6, tag: "No", note: "Deep offshore. Nothing out there is listening. He is fine — the ocean is just very large and very empty." };
+  $("reach").textContent = reach.tag;
+  $("reachnote").textContent = reach.note;
+  $("reachmeter").firstElementChild.style.width = reach.pct + "%";
+
+  // distance
+  if (STATE.home) {
+    const d = haversine(STATE.home, p), br = bearing(STATE.home, p);
+    $("dist").innerHTML = `${Math.round(d).toLocaleString()}<span class="unit">NM</span>`;
+    $("distnote").innerHTML = `From <strong>${STATE.home.name}</strong>, bearing ${Math.round(br)}° ${compass(br)} — that's ${Math.round(d * 1.852).toLocaleString()} km.`;
+    const hrs = kn => { const h = d / kn; return h < 48 ? `${h.toFixed(1)} h` : `${Math.round(h / 24)} days`; };
+    rows($("eta"), [
+      ["By this ship", hrs(Math.max(1, STATE.sog || 13))],
+      ["By 787", hrs(470)],
+      ["Walking, if it were land", hrs(3)],
+      ["Message in a bottle", hrs(1.2)]
+    ]);
+  }
+
+  // sea state
+  if (STATE.met && STATE.met.windSpeed != null) {
+    const bf = beaufort(STATE.met.windSpeed);
+    $("seastate").innerHTML = `Force ${bf.force}<span class="unit">${bf.name}</span>`;
+    $("seanote").textContent = bf.quip;
+    rows($("met"), [
+      ["Wind", `${Math.round(STATE.met.windSpeed)} kn ${compass(STATE.met.windDirection || 0)}`],
+      ["Significant wave height", STATE.met.waveHeight != null ? `${STATE.met.waveHeight.toFixed(1)} m` : "—"],
+      ["Wave period", STATE.met.wavePeriod != null ? `${STATE.met.wavePeriod.toFixed(0)} s` : "—"],
+      ["Air temperature", STATE.met.airTemp != null ? `${Math.round(STATE.met.airTemp)} °C` : "—"],
+      ["Sea temperature", STATE.met.seaTemp != null ? `${Math.round(STATE.met.seaTemp)} °C` : "—"]
+    ]);
+  } else {
+    $("seastate").innerHTML = `<span style="color:var(--muted)">Awaiting feed</span>`;
+    $("seanote").textContent = "Weather comes from the deployed backend, which reads the forecast at his exact position. Until then, assume it is grey.";
+    rows($("met"), [["Wind", "—"], ["Significant wave height", "—"], ["Wave period", "—"], ["Air temperature", "—"], ["Sea temperature", "—"]]);
+  }
+
+  // contract + voyage
+  const start = new Date(CONFIG.contract.start + "T00:00:00Z"), end = new Date(CONFIG.contract.end + "T00:00:00Z");
+  const total = (end - start) / 864e5, done = (Date.now() - start) / 864e5;
+  const left = Math.ceil(total - done), pct = Math.max(0, Math.min(100, done / total * 100));
+  $("daysleft").innerHTML = `${left > 0 ? left : 0}<span class="unit">days to go</span>`;
+  $("contract").firstElementChild.style.width = pct + "%";
+  $("contractnote").textContent = left <= 0 ? "Contract complete. He should be home. Ask him why he isn't."
+    : pct < 25 ? `${Math.floor(done)} days in. The novelty has not worn off yet.`
+    : pct < 60 ? `${Math.floor(done)} days in, ${Math.round(pct)}% served. He has started counting.`
+    : pct < 90 ? `${Math.round(pct)}% served. He is now openly hostile about it.`
+    : "Nearly out. Do not, under any circumstances, mention an extension.";
+  let run = 0;
+  for (let i = 1; i < STATE.trail.length; i++) run += haversine(STATE.trail[i - 1], STATE.trail[i]);
+  rows($("voyage"), [
+    ["Signed on", start.toISOString().slice(0, 10)],
+    ["Due off", end.toISOString().slice(0, 10)],
+    ["Days aboard", `${Math.max(0, Math.floor(done))}`],
+    ["Track shown", `${Math.round(run).toLocaleString()} nm${STATE.live ? "" : " (estimated)"}`],
+    ["Ship's bells", `${watch.bells} bell${watch.bells === 1 ? "" : "s"}`]
+  ]);
+
+  draw();
+}
+
+function watchState() {
+  if (!STATE.pos) return { blurb: "", note: "", bells: 0 };
+  const zone = Math.round(STATE.pos.lon / 15);
+  const sd = new Date(Date.now() + zone * 3600e3);
+  const h = sd.getUTCHours(), m = sd.getUTCMinutes();
+  const blockStart = Math.floor(h / 4) * 4;
+  const onWatch = CONFIG.watch.includes(blockStart);
+  const bells = Math.max(1, Math.ceil((((h - blockStart) * 60 + m) || 1) / 30));
+  const nextWatch = CONFIG.watch.map(w => (w - h + 24) % 24).sort((a, b) => a - b)[0];
+  const label = CONFIG.watch.map(w => `${w}–${w + 4}`)[0];
+
+  if (onWatch) return {
+    bells,
+    blurb: `He is on watch right now, so he is not looking at his phone.`,
+    note: `<strong>On watch.</strong> The ${label}. He is on the bridge with ${bells} bell${bells === 1 ? "" : "s"} struck. Message him if you like, but he is legally required to be looking out of the window.`
+  };
+  if (h >= 22 || h < 4) return {
+    bells,
+    blurb: `It is the middle of the night where he is.`,
+    note: `<strong>Off watch, asleep.</strong> It is ${pad(h)}:${pad(m)} on board. He goes back on in ${nextWatch} h. Texting now is a crime.`
+  };
+  return {
+    bells,
+    blurb: `He is off watch, so he might actually reply.`,
+    note: `<strong>Off watch.</strong> ${nextWatch} h until he's back on the ${label}. This is your window — he is eating, in the gym, or watching something downloaded four ports ago.`
+  };
+}
+
+/* ---------- home port ---------- */
+function setHome(h, note) {
+  STATE.home = h; store.set("sid.home", h);
+  if (note) log("NAV", note, false);
+  renderAll();
+}
+$("geo").onclick = () => {
+  if (!navigator.geolocation) { log("NAV", "This browser won't share a location.", false); return; }
+  $("geo").textContent = "Locating…";
+  navigator.geolocation.getCurrentPosition(
+    g => { $("geo").textContent = "Use my location";
+           setHome({ name: "You", lat: g.coords.latitude, lon: g.coords.longitude }, "Home position set from your device."); },
+    () => { $("geo").textContent = "Use my location";
+            log("NAV", "Location refused — still measuring from " + STATE.home.name + ".", false); },
+    { timeout: 10000 }
+  );
+};
+
+/* ---------- dossier ---------- */
+function renderDossier() {
+  const slots = CONFIG.photos.length ? CONFIG.photos : new Array(5).fill(null);
+  $("dossier").innerHTML = slots.map((ph, i) => ph
+    ? `<figure class="slot"><div class="frame"><img src="${ph.src}" alt="${ph.caption || "Sid"}" loading="lazy"></div><figcaption>${ph.caption || ""}</figcaption></figure>`
+    : `<figure class="slot"><div class="frame"><span class="ph">EXHIBIT ${String.fromCharCode(65 + i)}<br>NO PHOTO ON FILE</span></div><figcaption>Awaiting evidence</figcaption></figure>`
+  ).join("");
+}
+
+/* ---------- the horn ---------- */
+$("horn").onclick = () => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ac = new AC(), t = ac.currentTime, out = ac.createGain();
+  out.connect(ac.destination);
+  out.gain.setValueAtTime(0, t);
+  out.gain.linearRampToValueAtTime(0.32, t + 0.14);
+  out.gain.setValueAtTime(0.32, t + 1.9);
+  out.gain.exponentialRampToValueAtTime(0.0008, t + 2.9);
+  // a real ship's whistle is a fat low chord, not a single tone
+  for (const [f, g] of [[64, 1], [97, .7], [131, .55], [196, .18]]) {
+    const o = ac.createOscillator(), gn = ac.createGain();
+    o.type = "sawtooth"; o.frequency.value = f;
+    o.detune.setValueAtTime(-14, t); o.detune.linearRampToValueAtTime(4, t + 0.5);
+    gn.gain.value = g * 0.25;
+    o.connect(gn).connect(out); o.start(t); o.stop(t + 3);
+  }
+  setTimeout(() => ac.close(), 3400);
+  log("SIG", "One prolonged blast. Under way and making way.", true);
+};
+
+/* ---------- clock ---------- */
+function tick() {
+  const n = new Date();
+  $("utc").textContent = `${pad(n.getUTCHours())}:${pad(n.getUTCMinutes())}:${pad(n.getUTCSeconds())}`;
+  if (STATE.fix) { reckon(); renderAll(); }
+}
+
+// The marker pulse is the only thing that needs animating, and repainting the
+// coastline for it at 60 fps is a waste of somebody's battery.
+function frame(ts) {
+  if (ts - lastPaint > 55) {
+    lastPaint = ts;
+    pulse = (ts % 2600) / 2600;
+    if (STATE.pos) draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- boot ---------- */
+const BOOT_LINES = [
+  "WHERE THE HELL IS SID  ·  v1",
+  "chart datum ......... WGS 84",
+  "coastline ........... natural earth 1:110m",
+  "target .............. YUKON / IMO 9852145 / MMSI 636019496",
+  "cargo ............... liquefied petroleum gas, allegedly",
+  "subject ............. one (1) merchant mariner",
+  "acquiring position ..."
+];
+async function boot() {
+  const el = $("boot");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduced) {
+    for (const line of BOOT_LINES) {
+      const p = document.createElement("p"); p.textContent = line; el.appendChild(p);
+      await new Promise(r => setTimeout(r, 130));
+    }
+    await new Promise(r => setTimeout(r, 260));
+  }
+  el.classList.add("done");
+}
+
+/* ---------- go ---------- */
+(function start() {
+  const saved = store.get("sid.theme");
+  applyTheme(saved || null);
+  STATE.home = store.get("sid.home") || CONFIG.home;
+  renderDossier();
+  rows($("vessel"), [
+    ["Type", CONFIG.vessel.type],
+    ["Built", `${CONFIG.vessel.built}, ${CONFIG.vessel.builder}`],
+    ["Flag", CONFIG.vessel.flag],
+    ["Length overall", `${CONFIG.vessel.loa} m`],
+    ["Beam", `${CONFIG.vessel.beam} m`],
+    ["Gross tonnage", CONFIG.vessel.gt.toLocaleString()],
+    ["Deadweight", `${CONFIG.vessel.dwt.toLocaleString()} t`],
+    ["Managed by", CONFIG.vessel.manager]
+  ]);
+  log("SYS", "Console up. Chart loaded.", false);
+  resize();
+  boot();
+  fetchPosition();
+  setInterval(tick, 1000);
+  setInterval(fetchPosition, 120000);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) pulse = 0;
+  else requestAnimationFrame(frame);
+})();
+</script>
