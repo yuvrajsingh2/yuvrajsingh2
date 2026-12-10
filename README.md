@@ -1,19 +1,12 @@
-Greetings! My name is Yuvraj and I'm a software engineer with a passion for Machine Learning & Data Engineering.
+Greetings! My name is Yuvraj and I'm a research software engineer with a passion for Machine Learning & Data Engineering.
 
-I'm currently working at UNSW as a data engineer for the Clean Air Schools project. I'm also a Research Assistant at the Climate Change Research Centre, UNSW as a part of the ARC Center of Excellence Climate Extremes office. I recently finished Honours Thesis on Concept Learning Neural Networks.
+Currently working at UNSW, Climate Change Research Centre as a part of the modelevaluation.org project, which is a tool for climate researchers/modellers to evaluate land-surface models using the Protocol for Analysis of Land-surface models.
 
-I love helping researchers accomplish their goals using proper data engineering and software practices. Fascinated by machine learning, building software, making usable front-ends, scaling back-ends. Massive advocate for the power of generative AI and prompting.
+Previously worked as a data engineer for the Clean Air Schools project. Honours Thesis on Concept Learning Neural Networks.
+
+I love helping researchers accomplish their goals using proper data engineering and software practices. Fascinated by machine learning, building software factories, making interfaces that are a delight to use, scaling back-ends that are a delight to maintain. Massive advocate for the power of agentic & harness engineering.
 
 Always tinkering with the latest and greatest in the AI space. Always down to chat about anything neural nets, climate, dogs, meditation and space.
-
-Love working with:
-  - Python (Loves pyTorch)
-  - R
-  - Java
-  - JavaScript (NodeJS, ReactJS)
-
-Part of UNSW CSESoc's Projects team, developer for discord bot.
-
 
 Send me an email @ me@yuvrajsingh.cc
 
